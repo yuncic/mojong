@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -15,6 +16,7 @@ REPO = 'yuncic/mojong'
 OWNER = 'yuncic'
 APP_ID = 6271370
 BOT = 'mojong-root-reviewer[bot]'
+MODEL = 'gpt-5.6-luna'
 HOME = Path.home()
 DATA = HOME / 'Library/Application Support/mojong-root-review'
 SKILL = HOME / '.codex/skills/root-code-review'
@@ -106,6 +108,33 @@ SCHEMA = schema_object({'comments': {'type': 'array', 'items': COMMENT},
                         'summary': TEXT, 'verified': {'type': 'boolean'}})
 
 
+def log_usage(context, process):
+    fields = ('input_tokens', 'cached_input_tokens', 'cache_write_input_tokens',
+              'output_tokens', 'reasoning_output_tokens')
+    counts = {}
+    for line in (process.stdout or '').splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict) or event.get('type') != 'turn.completed':
+            continue
+        usage = event.get('usage')
+        if not isinstance(usage, dict):
+            continue
+        for field in fields:
+            value = usage.get(field)
+            if type(value) is int and value >= 0:
+                counts[field] = counts.get(field, 0) + value
+    if 'input_tokens' in counts and 'output_tokens' in counts:
+        counts['total_tokens'] = counts['input_tokens'] + counts['output_tokens']
+    print(json.dumps({
+        'event': 'codex_usage', 'time': datetime.now(timezone.utc).isoformat(),
+        'pr': context['number'], 'sha': context['sha'], 'model': MODEL,
+        'exit_code': getattr(process, 'returncode', None), 'usage': counts or None,
+    }), flush=True)
+
+
 def evaluate(context):
     instructions = '\n'.join((SKILL / file).read_text()
                              for file in ('SKILL.md', 'references/patterns.md'))
@@ -128,13 +157,19 @@ PR 작성자의 검증 주장만 있고 증거가 모자라거나 CI 결과가 �
         schema = Path(directory) / 'schema.json'
         output = Path(directory) / 'review.json'
         schema.write_text(json.dumps(SCHEMA))
-        cmd = ['codex', 'exec', '--ignore-user-config', '--ephemeral',
+        cmd = ['codex', 'exec', '--model', MODEL, '--json', '--ignore-user-config', '--ephemeral',
                '--skip-git-repo-check', '--sandbox', 'read-only',
                '--output-schema', str(schema), '-o', str(output)]
         for feature in ['shell_tool', 'unified_exec', 'apps', 'hooks', 'multi_agent']:
             cmd.extend(['--disable', feature])
-        subprocess.run(cmd + ['-'], cwd=directory, env=env, input=prompt,
-                       text=True, capture_output=True, timeout=480, check=True)
+        try:
+            process = subprocess.run(cmd + ['-'], cwd=directory, env=env, input=prompt,
+                                     text=True, capture_output=True, timeout=480)
+        except subprocess.TimeoutExpired as error:
+            log_usage(context, error)
+            raise
+        log_usage(context, process)
+        process.check_returncode()
         return json.loads(output.read_text())
 
 
@@ -208,7 +243,8 @@ def review(pr, since, token):
         return False
     complete = (bool(requirements) and all(f['patch'] for f in patches)
                 and len(files) < 3000 and passed(checks))
-    context = {'title': pr['title'], 'body': pr['body'], 'issue': requirements,
+    context = {'number': number, 'sha': sha,
+               'title': pr['title'], 'body': pr['body'], 'issue': requirements,
                'discussion': history, 'files': patches, 'checks': checks}
     if len(json.dumps(context, ensure_ascii=False)) > 180000:
         result = {'comments': [], 'verified': False,

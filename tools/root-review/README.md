@@ -17,6 +17,7 @@ Mac에 로그인한 동안 launchd가 2분마다 `yuncic/mojong`의 열린 PR을
 - 미해결 P0/P1, 완료 조건과 관련 검증 결과를 확인한다. GitHub 검사 결과가 하나도 없거나 증거가 부족하면 추천을 보류한다. 검사 진행 중이거나 리뷰 도중 결과가 바뀌면 게시를 미룬다. 같은 커밋의 검토는 10분 후 재시도한다. 입력이 18만 자를 넘으면 수동 검토를 요청한다.
 - 테스트는 `python3 -B -m unittest discover -s tools/root-review -v`로 실행한다. 게시 요청은 테스트에서 모의 처리한다.
 - 실행 기록은 `~/Library/Application Support/mojong-root-review/`의 `activity.log`와 `errors.log`에서 확인한다.
+- 리뷰는 `--model gpt-5.6-luna`로 실행한다. `activity.log`의 `codex_usage` 행에 시각, PR 번호, 커밋 SHA, 지정 모델, 종료 코드와 CLI가 보고한 토큰 수를 남긴다. 총합은 입력과 출력의 합이며 캐시와 추론 토큰을 중복 합산하지 않는다. 사용량을 받지 못하면 `usage`는 `null`이다. PR 목록만 조회한 주기에는 이 행이 생기지 않는다.
 
 ## 중지
 

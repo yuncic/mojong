@@ -1,3 +1,5 @@
+import json
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -13,6 +15,28 @@ RESULT = {'verified': True, 'summary': '검증 결과', 'comments': []}
 
 
 class ReviewTest(unittest.TestCase):
+    def test_usage_does_not_double_count_or_log_messages(self):
+        events = [
+            {'type': 'item.completed', 'item': 'private'},
+            {'type': 'turn.completed', 'usage': {'input_tokens': 10, 'cached_input_tokens': 6,
+                                                'output_tokens': 4, 'reasoning_output_tokens': 2}},
+            {'type': 'turn.completed', 'usage': {'input_tokens': 3, 'output_tokens': 1}},
+        ]
+        process = subprocess.CompletedProcess([], 0, stdout='\n'.join(map(json.dumps, events)))
+        with patch('builtins.print') as output:
+            review.log_usage({'number': 7, 'sha': SHA}, process)
+        line = output.call_args.args[0]
+        self.assertNotIn('private', line)
+        record = json.loads(line)
+        self.assertEqual(record['model'], 'gpt-5.6-luna')
+        self.assertEqual(record['usage']['total_tokens'], 18)
+        self.assertEqual(record['usage']['cached_input_tokens'], 6)
+
+    def test_timeout_without_usage(self):
+        with patch('builtins.print') as output:
+            review.log_usage({'number': 7, 'sha': SHA}, subprocess.TimeoutExpired([], 480))
+        self.assertIsNone(json.loads(output.call_args.args[0])['usage'])
+
     def test_scope(self):
         self.assertTrue(review.eligible(PR, SINCE))
         for change in [{'draft': True}, {'user': {'login': 'other'}},
