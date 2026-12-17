@@ -1,0 +1,64 @@
+import unittest
+from unittest.mock import patch
+
+import review
+
+SHA = 'a' * 40
+SINCE = '2026-01-01T00:00:00Z'
+PR = {'state': 'open', 'number': 7, 'draft': False, 'created_at': '2026-02-01T00:00:00Z',
+      'head': {'sha': SHA}, 'base': {'sha': 'base'}, 'user': {'login': 'yuncic'},
+      'title': '테스트', 'body': 'Closes #1'}
+FILES = [{'filename': 'turn.ts', 'patch': '@@ -4,2 +4,2 @@\n unchanged\n-old\n+new'}]
+RESULT = {'verified': True, 'summary': '검증 결과', 'comments': []}
+
+
+class ReviewTest(unittest.TestCase):
+    def test_scope(self):
+        self.assertTrue(review.eligible(PR, SINCE))
+        for change in [{'draft': True}, {'user': {'login': 'other'}},
+                       {'created_at': SINCE}, {'state': 'closed'}]:
+            self.assertFalse(review.eligible(PR | change, SINCE))
+
+    def test_inline(self):
+        comment = dict(path='turn.ts', line=5, level='P1', body='재현 조건')
+        result = RESULT | {'comments': [comment]}
+        payload = review.build_review(SHA, FILES, result, True)
+        self.assertEqual(payload['event'], 'COMMENT')
+        self.assertEqual(payload['comments'][0]['side'], 'RIGHT')
+        self.assertNotIn(review.RECOMMEND, payload['body'])
+        comment['line'] = 4
+        with self.assertRaises(ValueError):
+            review.build_review(SHA, FILES, result, True)
+
+    def test_review_and_replay(self):
+        reviews = []
+        latest = PR | {'head': {'sha': 'new'}}
+
+        def fake_api(path, token=None, payload=None):
+            if payload:
+                self.assertEqual(path, 'pulls/7/reviews')
+                reviews.append(payload | {'user': PR['user']})
+                return {}
+            return {'pulls/7': latest, 'issues/1': {'body': '완료 조건'},
+                    f'commits/{SHA}/check-runs?per_page=100': {'check_runs': [], 'total_count': 0},
+                    f'commits/{SHA}/status': {'total_count': 0}}[path]
+
+        def fake_pages(path, token):
+            return {'pulls/7/reviews': reviews, 'pulls/7/files': FILES}.get(path, [])
+
+        with patch.object(review, 'api', fake_api), patch.object(review, 'pages', fake_pages), \
+                patch.object(review, 'evaluate', return_value=RESULT) as evaluate:
+            self.assertFalse(review.review(PR, SINCE, 'test'))
+            self.assertFalse(reviews)
+            latest = PR
+            for _ in range(2):
+                self.assertTrue(review.review(PR, SINCE, 'test'))
+            self.assertEqual(len(reviews), 1)
+            self.assertEqual(evaluate.call_count, 2)
+            self.assertIn(review.RECOMMEND, reviews[0]['body'])
+
+    def test_missing_evidence(self):
+        for verified, evidence in [(True, False), (False, True)]:
+            result = RESULT | {'verified': verified}
+            payload = review.build_review(SHA, FILES, result, evidence)
+            self.assertNotIn(review.RECOMMEND, payload['body'])
