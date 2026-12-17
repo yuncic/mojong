@@ -11,11 +11,16 @@ export function needsReview(key: string, sha: string) {
     || Date.now() - statSync(attempt).mtimeMs >= 600_000
 }
 
-function report(scope: string, error: unknown) {
+export function errorLabel(error: unknown) {
   // Never log the request, JWT, model output or PR body.
-  const message = error instanceof Error && /^GitHub HTTP \d+$/.test(error.message)
-    ? error.message : error instanceof Error ? error.name : 'Error'
-  console.error(scope, message)
+  if (!(error instanceof Error)) return 'Error'
+  const safe = ['Reserved review text', 'Comment outside added lines', 'Codex failed',
+    'Pagination limit exceeded', 'Invalid activation time', 'Unexpected GitHub App installation']
+  if (safe.includes(error.message) || /^GitHub HTTP \d+$/.test(error.message)) return error.message
+  if ('code' in error && typeof error.code === 'string' && /^E[A-Z]+$/.test(error.code)) {
+    return error.code
+  }
+  return error.name
 }
 
 async function poll() {
@@ -39,7 +44,7 @@ async function poll() {
         unlinkSync(key + '.attempt')
       }
     } catch (error) {
-      report('#' + pr.number, error)
+      console.error('#' + pr.number, errorLabel(error))
     }
   }
 }
@@ -53,7 +58,7 @@ if (import.meta.main) {
     try {
       await poll()
     } catch (error) {
-      report('poll', error)
+      console.error('poll', errorLabel(error))
       process.exitCode = 1
     } finally {
       unlinkSync(lock)

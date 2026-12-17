@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { credential, BOT, OWNER, type Api } from './github.ts'
 import { buildReview, discussionEntry, eligible, passed, RECOMMEND, review } from './review.ts'
 import { evaluate, serialize, usageRecord, type Result } from './codex.ts'
-import { needsReview } from './worker.ts'
+import { errorLabel, needsReview } from './worker.ts'
 
 const sha = 'a'.repeat(40)
 const since = '2026-01-01T00:00:00Z'
@@ -17,6 +17,13 @@ const pr = {
 const files = [{ filename: 'turn.ts', patch: '@@ -4,2 +4,2 @@\n unchanged\n-old\n+new' }]
 const result: Result = { verified: true, summary: '검증 결과', comments: [] }
 const comment = { path: 'turn.ts', line: 5, level: 'P1', body: '재현 조건' } as const
+
+test('실패 로그에는 정해진 오류만 노출한다', () => {
+  assert.equal(errorLabel(new Error('Comment outside added lines')), 'Comment outside added lines')
+  assert.equal(errorLabel(new Error('GitHub HTTP 403')), 'GitHub HTTP 403')
+  assert.equal(errorLabel(new Error('GitHub HTTP 403 private')), 'Error')
+  assert.equal(errorLabel(new SyntaxError('private')), 'SyntaxError')
+})
 
 test('완료 이벤트의 입출력 토큰만 합산하고 메시지는 제외한다', () => {
   const events = [
