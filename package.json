@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "wxt prepare && tsc --noEmit",
     "lint": "eslint .",
     "format:check": "prettier --check package.json wxt.config.ts tsconfig.json eslint.config.mjs vitest.config.ts entrypoints features adapters shared tests",
     "test": "vitest run"
