@@ -63,7 +63,7 @@ test('추가된 오른쪽 줄에만 COMMENT를 달고 P0/P1이면 추천하지 �
   assert.throws(() => buildReview(sha, files, { ...result, comments: [{ ...comment, line: 4 }] }, true))
 })
 
-test('제목, 본문, HEAD, base, 이슈, 검사 변경을 감지하고 재게시를 막는다', async () => {
+function fixture() {
   const reviews: object[] = []
   const status = { total_count: 1, state: 'success' }
   const issue = { body: '완료 조건' }
@@ -80,6 +80,52 @@ test('제목, 본문, HEAD, base, 이슈, 검사 변경을 감지하고 재게�
     }
     return routes[path.split('?')[0]] as T
   }
+  return { api, issue, status, routes, reviews }
+}
+
+test('CI 보류 중에는 중복 호출 없이 기다리고 통과 후 한 번만 재검토한다', async () => {
+  const { api, status, reviews } = fixture()
+  const unexpected = () => assert.fail('Codex must not run')
+  status.total_count = 0
+  assert.equal(await review(pr, since, api, () => result), false)
+  assert.ok(!JSON.stringify(reviews).includes(RECOMMEND))
+  status.total_count = 1
+  status.state = 'failure'
+  assert.equal(await review(pr, since, api, unexpected), false)
+  assert.equal(reviews.length, 1)
+  status.state = 'success'
+  assert.equal(await review(pr, since, api, () => result), true)
+  assert.ok(JSON.stringify(reviews[1]).includes(RECOMMEND))
+  assert.equal(await review(pr, since, api, unexpected), true)
+  assert.equal(reviews.length, 2)
+})
+
+test('이슈가 여러 개면 검사와 모델 검증이 통과해도 추천하지 않는다', async () => {
+  for (const body of ['Closes #1\nFixes #2', 'Closes #1, resolves #2', 'Closes #1, #2']) {
+    const { api, routes, reviews } = fixture()
+    const multiple = { ...pr, body }
+    routes['pulls/7'] = multiple
+    assert.equal(await review(multiple, since, api, () => result), true)
+    assert.equal(reviews.length, 1)
+    assert.ok(!JSON.stringify(reviews).includes(RECOMMEND))
+  }
+})
+
+test('평가 중 리뷰, 인라인 답글, 일반 댓글이 바뀌면 게시하지 않는다', async () => {
+  for (const path of ['pulls/7/reviews', 'pulls/7/comments', 'issues/7/comments']) {
+    const { api, routes, reviews } = fixture()
+    const item = { id: 10, body: '확인', in_reply_to_id: 3 }
+    routes[path] = [item]
+    assert.equal(await review(pr, since, api, () => {
+      item.body = 'P1 재현됨'
+      return result
+    }), false)
+    assert.equal(reviews.length, 0)
+  }
+})
+
+test('제목, 본문, HEAD, base, 이슈, 검사 변경을 감지하고 재게시를 막는다', async () => {
+  const { api, issue, status, routes, reviews } = fixture()
   for (const change of [{ head: { sha: 'new' } }, { base: { sha: 'new' } },
     { title: 'new' }, { body: 'Closes #2' }, { draft: true }]) {
     routes['pulls/7'] = { ...pr, ...change }

@@ -61,33 +61,51 @@ export function buildReview(sha: string, files: Patch[], result: Result, evidenc
   return { commit_id: sha, event: 'COMMENT', body, comments }
 }
 
+async function readDiscussion(api: Api, number: number, reviews: Discussion[]) {
+  const discussion = reviews.map(discussionEntry)
+  for (const path of [`pulls/${number}/comments`, `issues/${number}/comments`]) {
+    discussion.push(...(await pages<Discussion>(api, path)).map(discussionEntry))
+  }
+  return discussion
+}
+
 export async function review(pr: PullRequest, since: string, api: Api, analyze = evaluate) {
   const { number, title, body, head: { sha } } = pr
   const root = `pulls/${number}`
-  const reviews = await pages<Discussion>(api, root + '/reviews')
-  const alreadyPosted = reviews.some(item =>
+  const readReviews = () => pages<Discussion>(api, root + '/reviews')
+  const reviews = await readReviews()
+  const own = reviews.filter(item =>
     (item.user?.login === OWNER || item.user?.login === BOT)
-    && item.commit_id === sha && item.body?.startsWith(`${MARKER}${sha} -->`))
-  if (alreadyPosted) return true
-
-  const changes = await pages<Patch>(api, root + '/files')
-  const files = changes.map(({ filename, patch }) => ({ filename, patch: patch || '' }))
-  const linked = /^\s*(?:closes|fixes|resolves)\s+#(\d+)\b/im.exec(body ?? '')
-  const readIssue = async () => linked
-    ? (await api<{ body: string | null }>('issues/' + linked[1])).body : null
-  const issue = await readIssue()
-  const discussion = reviews.map(discussionEntry)
-  for (const path of [root + '/comments', `issues/${number}/comments`]) {
-    discussion.push(...(await pages<Discussion>(api, path)).map(discussionEntry))
-  }
+    && item.commit_id === sha)
+  const finalMarker = `${MARKER}${sha} -->`
+  const waitingMarker = `${MARKER}${sha}:waiting-ci -->`
+  if (own.some(item => item.body?.startsWith(finalMarker))) return true
 
   const checks = await checksFor(api, sha)
   if (checks.state === 'pending' || checks.runs.some(run => run.status !== 'completed')) return false
-  const complete = Boolean(issue) && files.every(file => file.patch) && files.length < 3000 && passed(checks)
+  const waiting = !passed(checks)
+  // Poll GitHub only until checks pass. Do not repeat the initial review.
+  if (waiting && own.some(item => item.body?.startsWith(waitingMarker))) return false
+
+  const changes = await pages<Patch>(api, root + '/files')
+  const files = changes.map(({ filename, patch }) => ({ filename, patch: patch || '' }))
+  // Only a single local closing reference can supply complete evidence.
+  const linked = /^\s*(?:closes|fixes|resolves)\s+#(\d+)\b/im.exec(body ?? '')
+  const closingLines = (body ?? '').split('\n').filter(line =>
+    /\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s+/i.test(line))
+  const references = closingLines.join('\n').match(/#\d+\b|github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+/gi) ?? []
+  const readIssue = async () => linked
+    ? (await api<{ body: string | null }>('issues/' + linked[1])).body : null
+  const issue = await readIssue()
+  const discussion = await readDiscussion(api, number, reviews)
+  const complete = references.length === 1 && Boolean(issue?.trim())
+    && files.every(file => file.patch) && files.length < 3000 && !waiting
   const context = { number, sha, title, body, issue, discussion, files, checks }
   const payload = buildReview(sha, files, analyze(context), complete)
+  if (waiting) payload.body = payload.body.replace(finalMarker, waitingMarker)
 
   // A review can take minutes. Never post against changed inputs.
+  if (!isDeepStrictEqual(await readDiscussion(api, number, await readReviews()), discussion)) return false
   if (!isDeepStrictEqual(await checksFor(api, sha), checks) || await readIssue() !== issue) return false
   const latest = await api<PullRequest>(root)
   if (!eligible(latest, since) || latest.head.sha !== sha || latest.base.sha !== pr.base.sha
@@ -95,5 +113,5 @@ export async function review(pr: PullRequest, since: string, api: Api, analyze =
 
   await api(root + '/reviews', payload)
   console.log(`posted #${number} ${sha.slice(0, 7)}`)
-  return true
+  return !waiting
 }
