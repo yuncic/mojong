@@ -1,4 +1,5 @@
 """One launchd polling cycle. Never check out or run PR code."""
+import base64
 import fcntl
 import json
 import os
@@ -12,6 +13,8 @@ from urllib.request import Request, urlopen
 
 REPO = 'yuncic/mojong'
 OWNER = 'yuncic'
+APP_ID = 6271370
+BOT = 'mojong-root-reviewer[bot]'
 HOME = Path.home()
 DATA = HOME / 'Library/Application Support/mojong-root-review'
 SKILL = HOME / '.codex/skills/root-code-review'
@@ -19,17 +22,38 @@ MARKER = '<!-- mojong-root-review:'
 RECOMMEND = '이번 변경에서 확인한 범위에서는 이만 머지해도 괜찮을 것 같아요.'
 
 
+def encode(data):
+    return base64.urlsafe_b64encode(data).rstrip(b'=')
+
+
 def credential():
-    result = subprocess.run(
-        ['/usr/bin/security', 'find-generic-password', '-a', OWNER,
-         '-s', 'mojong-root-review', '-w'],
-        capture_output=True, text=True, timeout=15)
-    if result.returncode or not result.stdout.strip():
-        return None
-    return result.stdout.strip()
+    key = DATA / 'app.pem'
+    if key.is_symlink() or key.stat().st_mode & 0o077:
+        raise PermissionError('Expected a private signing key with mode 0600')
+    now = int(time.time())
+    claims = {'iat': now - 60, 'exp': now + 540, 'iss': str(APP_ID)}
+    header = encode(b'{"alg":"RS256","typ":"JWT"}')
+    message = header + b'.' + encode(json.dumps(claims).encode())
+    signature = subprocess.run(
+        ['/usr/bin/openssl', 'dgst', '-sha256', '-sign', str(key)],
+        input=message, capture_output=True, timeout=15, check=True).stdout
+    jwt = (message + b'.' + encode(signature)).decode()
+    installation = api('installation', jwt)
+    if installation['app_id'] != APP_ID or installation['account']['login'] != OWNER:
+        raise ValueError('Unexpected GitHub App installation')
+    grant = request(f"app/installations/{installation['id']}/access_tokens", jwt, {
+        'repositories': [REPO.split('/')[1]],
+        'permissions': {'pull_requests': 'write', 'issues': 'read',
+                        'checks': 'read', 'statuses': 'read'},
+    })
+    return grant['token']
 
 
 def api(path, token=None, payload=None):
+    return request(f'repos/{REPO}/{path}', token, payload)
+
+
+def request(path, token, payload):
     headers = {'User-Agent': 'mojong-root-review', 'Accept': 'application/vnd.github+json'}
     if token:
         headers['Authorization'] = 'Bearer ' + token
@@ -37,7 +61,7 @@ def api(path, token=None, payload=None):
     if payload is not None:
         headers['Content-Type'] = 'application/json'
         data = json.dumps(payload).encode()
-    req = Request(f'https://api.github.com/repos/{REPO}/{path}', data, headers)
+    req = Request(f'https://api.github.com/{path}', data, headers)
     with urlopen(req, timeout=30) as response:
         return json.load(response)
 
@@ -136,8 +160,7 @@ def build_review(sha, files, result, evidence):
 
 
 def checks_for(sha, token):
-    # Public check runs are accessible without a separate Checks permission.
-    checks = api(f'commits/{sha}/check-runs?per_page=100')
+    checks = api(f'commits/{sha}/check-runs?per_page=100', token)
     statuses = api(f'commits/{sha}/status', token)
     return {
         'runs': [{k: c[k] for k in ('id', 'name', 'status', 'conclusion', 'completed_at')}
@@ -170,7 +193,7 @@ def review(pr, since, token):
     root = f'pulls/{number}'
     marker = f'{MARKER}{sha} -->'
     reviews = list(pages(root + '/reviews', token))
-    if any(r['user']['login'] == OWNER and r['commit_id'] == sha and
+    if any((r.get('user') or {}).get('login') in (OWNER, BOT) and r['commit_id'] == sha and
            (r['body'] or '').startswith(marker) for r in reviews):
         return True
     files = list(pages(root + '/files', token))
@@ -214,9 +237,7 @@ def poll():
     if not re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', since):
         raise ValueError('invalid activation time')
     token = credential()
-    if not token:
-        print('Waiting for mojong-root-review Keychain token', file=sys.stderr)
-        return
+    refresh_at = time.monotonic() + 2700
     for pr in pages('pulls', token):
         if not eligible(pr, since):
             continue
@@ -228,6 +249,9 @@ def poll():
         if attempt.exists() and attempt.read_text() == sha and time.time() - attempt.stat().st_mtime < 600:
             continue
         try:
+            if time.monotonic() >= refresh_at:
+                token = credential()
+                refresh_at = time.monotonic() + 2700
             attempt.write_text(sha)
             if review(pr, since, token):
                 key.write_text(sha)

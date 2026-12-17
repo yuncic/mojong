@@ -5,14 +5,15 @@ Mac에 로그인한 동안 launchd가 2분마다 `yuncic/mojong`의 열린 PR을
 ## 설치
 
 1. Python 3.10 이상과 Codex CLI를 준비한다. `codex login status`에서 ChatGPT 로그인을 확인하고 `~/.codex/skills/root-code-review/`에 스킬과 참조 문서를 둔다.
-2. GitHub에서 yuncic/mojong만 선택한 fine-grained PAT를 만든다. Pull requests는 읽기와 쓰기, Issues와 Commit statuses는 읽기만 허용한다. 공개 체크 실행 결과는 인증 없이 조회한다.
-3. 터미널에서 `security add-generic-password -a yuncic -s mojong-root-review -U -w`를 실행하고 입력 프롬프트에 토큰을 넣는다. 갱신할 때도 같은 명령을 쓴다.
+2. GitHub App `mojong-root-reviewer`를 `yuncic/mojong`에만 설치한다. Pull requests는 읽기와 쓰기, Checks, Issues, Commit statuses는 읽기만 허용한다. 웹훅은 끈다.
+3. 앱 소유자는 GitHub App 설정의 Credentials에서 발급한 개인 키를 저장소 밖의 `~/Library/Application Support/mojong-root-review/app.pem`에 둔다. 폴더 권한은 700, 파일 권한은 600으로 설정한다. 키 교체 시 새 키의 인증을 확인한 뒤 이전 키를 폐기한다.
 4. 저장소 루트에서 `python3 -B tools/root-review/install.py`를 실행한다. 스크립트가 로컬 사본을 설치한다. 소스나 Codex 경로가 바뀌면 다시 설치한다. 재설치해도 최초 감지 시각은 유지한다.
 
 ## 동작과 검증
 
 - Codex에 루트 리뷰 지침, PR 설명, 연결 이슈, diff, 이전 논의와 검사 결과를 제공한다. PR 코드를 실행하지 않는다. 리뷰는 ChatGPT 계정의 Codex 사용량을 소모한다.
-- 새 코드 줄을 검증한 뒤 작성자 계정으로 COMMENT 리뷰를 게시한다. 게시 전 HEAD와 기본 브랜치 커밋, Draft 여부를 다시 확인한다. GitHub의 리뷰 표시와 로컬 커밋 기록으로 중복 게시를 방지한다.
+- 조회 주기마다 앱 서명으로 저장소 전용 설치 토큰을 발급한다. 인증이 실패하면 게시를 중단한다. Codex에는 토큰과 개인 키를 전달하지 않는다.
+- 추가된 코드 줄을 검증한 뒤 `mojong-root-reviewer[bot]`으로 COMMENT 리뷰를 게시한다. 게시 전 HEAD와 기본 브랜치 커밋, Draft 여부를 다시 확인한다. 기존 개인 계정과 봇의 리뷰 표시, 로컬 커밋 기록으로 중복 게시를 방지한다.
 - 미해결 P0/P1, 완료 조건과 관련 검증 결과를 확인한다. GitHub 검사 결과가 하나도 없거나 증거가 부족하면 추천을 보류한다. 검사 진행 중이거나 리뷰 도중 결과가 바뀌면 게시를 미룬다. 같은 커밋의 검토는 10분 후 재시도한다. 입력이 18만 자를 넘으면 수동 검토를 요청한다.
 - 테스트는 `python3 -B -m unittest discover -s tools/root-review -v`로 실행한다. 게시 요청은 테스트에서 모의 처리한다.
 - 실행 기록은 `~/Library/Application Support/mojong-root-review/`의 `activity.log`와 `errors.log`에서 확인한다.

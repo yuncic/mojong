@@ -7,7 +7,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from review import DATA, SKILL
+from review import DATA, SKILL, credential
 
 label = 'com.yuncic.mojong-root-review'
 domain = f'gui/{os.getuid()}'
@@ -19,6 +19,7 @@ login = subprocess.run([codex, 'login', 'status'], capture_output=True, text=Tru
 if login.returncode or 'ChatGPT' not in login.stdout + login.stderr:
     sys.exit('Sign in to Codex with ChatGPT first.')
 
+credential()  # Validate the installation before replacing the running worker.
 os.umask(0o077)
 DATA.mkdir(parents=True, exist_ok=True)
 plist.parent.mkdir(parents=True, exist_ok=True)

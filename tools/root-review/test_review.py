@@ -38,7 +38,7 @@ class ReviewTest(unittest.TestCase):
         def fake_api(path, token=None, payload=None):
             if payload:
                 self.assertEqual(path, 'pulls/7/reviews')
-                reviews.append(payload | {'user': PR['user']})
+                reviews.append(payload | {'user': {'login': review.BOT}})
                 return {}
             return {'pulls/7': latest, 'issues/1': {'body': requirements},
                     f'commits/{SHA}/check-runs?per_page=100': {'check_runs': [], 'total_count': 0},
@@ -72,6 +72,24 @@ class ReviewTest(unittest.TestCase):
             self.assertEqual(len(reviews), 1)
             self.assertEqual(evaluate.call_count, 4)
             self.assertIn(review.RECOMMEND, reviews[0]['body'])
+            reviews[0]['user'] = PR['user']
+            self.assertTrue(review.review(PR, SINCE, 'test'))
+            self.assertEqual(len(reviews), 1)
+
+    def test_app_grant_is_scoped_to_mojong(self):
+        installation = {'id': 123, 'app_id': review.APP_ID, 'account': {'login': 'yuncic'}}
+        with patch.object(review, 'DATA') as data, patch.object(review.subprocess, 'run') as sign, \
+                patch.object(review, 'request', side_effect=[installation, {'token': 'test'}]) as request:
+            key = data.__truediv__.return_value
+            key.is_symlink.return_value = False
+            key.stat.return_value.st_mode = 0o600
+            sign.return_value.stdout = b'signature'
+            self.assertEqual(review.credential(), 'test')
+            path, _, grant = request.call_args.args
+            self.assertEqual(path, 'app/installations/123/access_tokens')
+            self.assertEqual(grant['repositories'], ['mojong'])
+            self.assertEqual(grant['permissions'], {
+                'issues': 'read', 'checks': 'read', 'statuses': 'read', 'pull_requests': 'write'})
 
     def test_checks_must_exist_and_pass(self):
         checks = dict(runs=[], run_count=0, status_count=0, state=None)
