@@ -4,7 +4,13 @@
   "private": true,
   "description": "여러 AI와 한 공간에서 대화하는 Chrome 확장 프로그램",
   "type": "module",
-  "scripts": {},
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format:check": "prettier --check package.json wxt.config.ts tsconfig.json eslint.config.mjs entrypoints features adapters shared tests"
+  },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
