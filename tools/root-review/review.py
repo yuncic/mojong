@@ -92,6 +92,8 @@ def evaluate(context):
 지적하고 변경 후 파일의 1부터 시작하는 줄 번호를 사용한다. 기존 지적을 반복하지 않는다.
 P0 데이터 유실/보안, P1 기능 오류, P2 구조 개선, P3 선택 제안, Question 의도 질문.
 summary에 근거, 남은 문제와 미검증 범위를 요약한다. 머지 판단 문구는 프로그램이 붙인다.
+기존 P0/P1은 원래 지적한 위치, 커밋, 답글과 최신 변경을 대조한다.
+해결했다는 주장만으로 통과시키지 않는다. 해결 근거를 찾지 못하면 false다.
 기존 P0/P1까지 모두 해결되고 이슈 완료 조건별 근거와 관련 검증 결과를 실제로
 확인한 경우에만 verified=true다. 기능 변경은 Chrome 검증 근거도 필요하다.
 PR 작성자의 검증 주장만 있고 증거가 모자라거나 CI 결과가 불명확하면 false다.
@@ -129,6 +131,36 @@ def build_review(sha, files, result, evidence):
     return {'commit_id': sha, 'event': 'COMMENT', 'body': body, 'comments': comments}
 
 
+def checks_for(sha, token):
+    # Public check runs are accessible without a separate Checks permission.
+    checks = api(f'commits/{sha}/check-runs?per_page=100')
+    statuses = api(f'commits/{sha}/status', token)
+    return {
+        'runs': [{k: c[k] for k in ('id', 'name', 'status', 'conclusion', 'completed_at')}
+                 for c in checks['check_runs']],
+        'run_count': checks['total_count'],
+        'status_count': statuses['total_count'],
+        'state': statuses['state'] if statuses['total_count'] else None,
+        'statuses': [{k: s[k] for k in ('id', 'context', 'state')}
+                     for s in statuses.get('statuses', [])],
+    }
+
+
+def passed(checks):
+    return (bool(checks['run_count'] or checks['status_count'])
+            and len(checks['runs']) == checks['run_count']
+            and all(run['status'] == 'completed' and run['conclusion'] == 'success'
+                    for run in checks['runs'])
+            and (not checks['status_count'] or checks['state'] == 'success'))
+
+
+def discussion_entry(comment):
+    fields = ('id', 'body', 'commit_id', 'original_commit_id', 'in_reply_to_id',
+              'pull_request_review_id', 'path', 'line', 'original_line', 'diff_hunk', 'state')
+    return {'author': (comment.get('user') or {}).get('login'),
+            **{k: comment[k] for k in fields if k in comment}}
+
+
 def review(pr, since, token):
     number, sha = pr['number'], pr['head']['sha']
     root = f'pulls/{number}'
@@ -141,29 +173,24 @@ def review(pr, since, token):
     patches = [{'filename': f['filename'], 'patch': f.get('patch') or ''} for f in files]
     issue = re.search(r'(?im)^\s*(?:closes|fixes|resolves)\s+#(\d+)\b', pr['body'] or '')
     requirements = api(f'issues/{issue[1]}', token)['body'] if issue else None
-    history = [r['body'] for r in reviews]
+    history = [discussion_entry(r) for r in reviews]
     for path in [root + '/comments', f'issues/{number}/comments']:
-        history.extend(c['body'] for c in pages(path, token))
-    # Public checks are readable without granting a PAT check-writing privileges.
-    checks = api(f'commits/{sha}/check-runs?per_page=100')
-    runs = [(c['name'], c['status'], c['conclusion']) for c in checks['check_runs']]
-    statuses = api(f'commits/{sha}/status', token)
-    if any(status != 'completed' for _, status, _ in runs) or (
-            statuses['total_count'] and statuses['state'] == 'pending'):
+        history.extend(discussion_entry(c) for c in pages(path, token))
+    checks = checks_for(sha, token)
+    if any(run['status'] != 'completed' for run in checks['runs']) or checks['state'] == 'pending':
         return False
     complete = (bool(requirements) and all(f['patch'] for f in patches)
-                and len(files) < 3000 and len(runs) == checks['total_count']
-                and all(conclusion == 'success' for _, _, conclusion in runs)
-                and (not statuses['total_count'] or statuses['state'] == 'success'))
+                and len(files) < 3000 and passed(checks))
     context = {'title': pr['title'], 'body': pr['body'], 'issue': requirements,
-               'discussion': history, 'files': patches, 'checks': runs,
-               'statuses': statuses['state'] if statuses['total_count'] else None}
+               'discussion': history, 'files': patches, 'checks': checks}
     if len(json.dumps(context, ensure_ascii=False)) > 180000:
         result = {'comments': [], 'verified': False,
                   'summary': '변경과 논의가 자동 리뷰 입력 한도를 넘어 수동 검토가 필요합니다.'}
     else:
         result = evaluate(context)
     payload = build_review(sha, patches, result, complete)
+    if checks_for(sha, token) != checks:
+        return False
     latest = api(root, token)
     if not eligible(latest, since) or latest['head']['sha'] != sha:
         return False

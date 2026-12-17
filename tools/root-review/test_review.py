@@ -41,7 +41,7 @@ class ReviewTest(unittest.TestCase):
                 return {}
             return {'pulls/7': latest, 'issues/1': {'body': '완료 조건'},
                     f'commits/{SHA}/check-runs?per_page=100': {'check_runs': [], 'total_count': 0},
-                    f'commits/{SHA}/status': {'total_count': 0}}[path]
+                    f'commits/{SHA}/status': {'total_count': 1, 'state': 'success'}}[path]
 
         def fake_pages(path, token):
             return {'pulls/7/reviews': reviews, 'pulls/7/files': FILES}.get(path, [])
@@ -51,11 +51,29 @@ class ReviewTest(unittest.TestCase):
             self.assertFalse(review.review(PR, SINCE, 'test'))
             self.assertFalse(reviews)
             latest = PR
+            with patch.object(review, 'checks_for', side_effect=[
+                    {'runs': [], 'run_count': 0, 'status_count': 1, 'state': 'success'},
+                    {'state': 'pending'}]):
+                self.assertFalse(review.review(PR, SINCE, 'test'))
+                self.assertFalse(reviews)
             for _ in range(2):
                 self.assertTrue(review.review(PR, SINCE, 'test'))
             self.assertEqual(len(reviews), 1)
-            self.assertEqual(evaluate.call_count, 2)
+            self.assertEqual(evaluate.call_count, 3)
             self.assertIn(review.RECOMMEND, reviews[0]['body'])
+
+    def test_checks_must_exist_and_pass(self):
+        checks = dict(runs=[], run_count=0, status_count=0, state=None)
+        self.assertFalse(review.passed(checks))
+        for outcome in ['success', 'failure', 'cancelled']:
+            run = dict(status='completed', conclusion=outcome)
+            self.assertEqual(review.passed(checks | dict(runs=[run], run_count=1)),
+                             outcome == 'success')
+
+    def test_prior_comment_keeps_location_and_thread(self):
+        comment = dict(id=23, body='P1', path='turn.ts', original_line=5,
+                       original_commit_id='old', in_reply_to_id=20)
+        self.assertEqual(review.discussion_entry(comment), comment | {'author': None})
 
     def test_missing_evidence(self):
         for verified, evidence in [(True, False), (False, True)]:
