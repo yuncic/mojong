@@ -115,6 +115,10 @@ PR 작성자의 검증 주장만 있고 증거가 모자라거나 CI 결과가 �
 
 
 def build_review(sha, files, result, evidence):
+    messages = [result['summary'], *(item['body'] for item in result['comments'])]
+    for message in messages:
+        if '이만머지해도괜찮' in ''.join(message.split()) or MARKER in message:
+            raise ValueError('reserved review text in model output')
     allowed = {f['filename']: set(added_lines(f['patch'])) for f in files}
     comments = []
     blocked = False
@@ -195,6 +199,10 @@ def review(pr, since, token):
     if not eligible(latest, since) or latest['head']['sha'] != sha:
         return False
     if latest['base']['sha'] != pr['base']['sha']:
+        return False
+    if latest['body'] != pr['body'] or latest['title'] != pr['title']:
+        return False
+    if issue and api(f'issues/{issue[1]}', token)['body'] != requirements:
         return False
     api(root + '/reviews', token, payload)
     print(f'posted #{number} {sha[:7]}', flush=True)

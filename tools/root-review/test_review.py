@@ -33,13 +33,14 @@ class ReviewTest(unittest.TestCase):
     def test_review_and_replay(self):
         reviews = []
         latest = PR | {'head': {'sha': 'new'}}
+        requirements = '완료 조건'
 
         def fake_api(path, token=None, payload=None):
             if payload:
                 self.assertEqual(path, 'pulls/7/reviews')
                 reviews.append(payload | {'user': PR['user']})
                 return {}
-            return {'pulls/7': latest, 'issues/1': {'body': '완료 조건'},
+            return {'pulls/7': latest, 'issues/1': {'body': requirements},
                     f'commits/{SHA}/check-runs?per_page=100': {'check_runs': [], 'total_count': 0},
                     f'commits/{SHA}/status': {'total_count': 1, 'state': 'success'}}[path]
 
@@ -50,7 +51,17 @@ class ReviewTest(unittest.TestCase):
                 patch.object(review, 'evaluate', return_value=RESULT) as evaluate:
             self.assertFalse(review.review(PR, SINCE, 'test'))
             self.assertFalse(reviews)
+            latest = PR | {'body': 'Closes #2'}
+            self.assertFalse(review.review(PR, SINCE, 'test'))
             latest = PR
+            def edit_issue(context):
+                nonlocal requirements
+                requirements = '수정된 완료 조건'
+                return RESULT
+
+            with patch.object(review, 'evaluate', side_effect=edit_issue):
+                self.assertFalse(review.review(PR, SINCE, 'test'))
+                self.assertFalse(reviews)
             with patch.object(review, 'checks_for', side_effect=[
                     {'runs': [], 'run_count': 0, 'status_count': 1, 'state': 'success'},
                     {'state': 'pending'}]):
@@ -59,7 +70,7 @@ class ReviewTest(unittest.TestCase):
             for _ in range(2):
                 self.assertTrue(review.review(PR, SINCE, 'test'))
             self.assertEqual(len(reviews), 1)
-            self.assertEqual(evaluate.call_count, 3)
+            self.assertEqual(evaluate.call_count, 4)
             self.assertIn(review.RECOMMEND, reviews[0]['body'])
 
     def test_checks_must_exist_and_pass(self):
@@ -80,3 +91,9 @@ class ReviewTest(unittest.TestCase):
             result = RESULT | {'verified': verified}
             payload = review.build_review(SHA, FILES, result, evidence)
             self.assertNotIn(review.RECOMMEND, payload['body'])
+
+    def test_reserved_recommendation(self):
+        comment = dict(path='turn.ts', line=5, level='P1', body=review.RECOMMEND)
+        for change in [{'summary': review.RECOMMEND}, {'comments': [comment]}]:
+            with self.assertRaises(ValueError):
+                review.build_review(SHA, FILES, RESULT | change, False)
