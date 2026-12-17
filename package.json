@@ -9,7 +9,7 @@
     "build": "wxt build",
     "typecheck": "wxt prepare && tsc --noEmit",
     "lint": "eslint .",
-    "format:check": "prettier --check package.json wxt.config.ts tsconfig.json eslint.config.mjs vitest.config.ts entrypoints features adapters shared tests",
+    "format:check": "prettier --check package.json wxt.config.ts tsconfig.json eslint.config.mjs vitest.config.ts entrypoints features adapters shared tests .github/workflows",
     "test": "vitest run"
   },
   "devEngines": {
