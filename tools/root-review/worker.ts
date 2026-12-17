@@ -14,6 +14,10 @@ export function needsReview(key: string, sha: string) {
 export function errorLabel(error: unknown) {
   // Never log the request, JWT, model output or PR body.
   if (!(error instanceof Error)) return 'Error'
+  if (error instanceof TypeError && error.cause instanceof Error) {
+    const cause = 'code' in error.cause ? error.cause.code : null
+    if (typeof cause === 'string' && /^(E[A-Z]+|UND_ERR_[A-Z_]+)$/.test(cause)) return cause
+  }
   const safe = ['Reserved review text', 'Comment outside added lines', 'Codex failed',
     'Pagination limit exceeded', 'Invalid activation time', 'Unexpected GitHub App installation']
   if (safe.includes(error.message) || /^GitHub HTTP \d+$/.test(error.message)) return error.message

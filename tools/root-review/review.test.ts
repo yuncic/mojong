@@ -23,6 +23,8 @@ test('실패 로그에는 정해진 오류만 노출한다', () => {
   assert.equal(errorLabel(new Error('GitHub HTTP 403')), 'GitHub HTTP 403')
   assert.equal(errorLabel(new Error('GitHub HTTP 403 private')), 'Error')
   assert.equal(errorLabel(new SyntaxError('private')), 'SyntaxError')
+  const cause = Object.assign(new Error('private'), { code: 'ECONNRESET' })
+  assert.equal(errorLabel(new TypeError('fetch failed', { cause })), 'ECONNRESET')
 })
 
 test('완료 이벤트의 입출력 토큰만 합산하고 메시지는 제외한다', () => {
@@ -104,6 +106,7 @@ test('제목, 본문, HEAD, base, 이슈, 검사 변경을 감지하고 재게�
 
 test('GitHub App 설치 토큰은 mojong과 필요한 권한으로 제한한다', async t => {
   t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    assert.equal(new Headers(options.headers).get('connection'), 'close')
     if (url.endsWith('/installation')) {
       return Response.json({ id: 123, app_id: 6271370, account: { login: OWNER } })
     }

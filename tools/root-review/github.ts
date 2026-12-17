@@ -27,6 +27,8 @@ async function request<T>(path: string, token: string, payload?: object): Promis
     redirect: 'error',
     method: payload ? 'POST' : 'GET',
     headers: {
+      // A synchronous Codex run can outlive GitHub's idle connection timeout.
+      Connection: 'close',
       'User-Agent': 'mojong-root-review',
       Accept: 'application/vnd.github+json',
       Authorization: 'Bearer ' + token,
