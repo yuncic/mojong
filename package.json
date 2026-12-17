@@ -9,7 +9,8 @@
     "build": "wxt build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "format:check": "prettier --check package.json wxt.config.ts tsconfig.json eslint.config.mjs entrypoints features adapters shared tests"
+    "format:check": "prettier --check package.json wxt.config.ts tsconfig.json eslint.config.mjs vitest.config.ts entrypoints features adapters shared tests",
+    "test": "vitest run"
   },
   "devEngines": {
     "packageManager": {
@@ -30,6 +31,7 @@
     "prettier": "^3.10.3",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2",
     "web-ext": "^10.10.0",
     "wxt": "^0.21.5"
   },
