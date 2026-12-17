@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# WXT
+.wxt/
+.output/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Test
+coverage/
+
+# Logs
+*.log
+
+# OS
+.DS_Store

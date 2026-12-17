@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@v7
+
+      - name: Node.js 설정
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: pnpm 설정
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.20.0
+          run_install: false
+          cache: true
+
+      - name: 의존성 설치
+        run: pnpm install --frozen-lockfile
+
+      - name: 타입 검사
+        run: pnpm typecheck
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: Prettier
+        run: pnpm format:check
+
+      - name: 테스트
+        run: pnpm test
+
+      - name: 확장 빌드
+        run: pnpm build
