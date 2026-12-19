@@ -1,0 +1,360 @@
+.story {
+  height: 625vh;
+  background: #f6f7e9;
+}
+.stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: grid;
+  grid-template-columns: 36% 58%;
+  gap: 0 6%;
+  width: min(1120px, 90%);
+  margin: auto;
+  align-content: center;
+  align-items: center;
+}
+.guide small {
+  font-weight: bold;
+  color: var(--green);
+  font-size: 15px;
+}
+.guide h2 {
+  margin: 20px 0 12px;
+}
+.guide p {
+  font-size: 19px;
+  min-height: 100px;
+}
+.guide button,
+.input button {
+  background: var(--green);
+  color: white;
+  border-radius: 40px;
+  font-weight: 700;
+}
+.guide button {
+  padding: 16px 24px;
+  margin-top: 20px;
+}
+.stage button:enabled:hover {
+  filter: brightness(1.1);
+}
+.room {
+  background: white;
+  border-radius: 26px;
+  padding: 24px;
+  box-shadow: 0 10px 0 #e0e6cc;
+  border: 1px solid #d6debf;
+}
+.title,
+.input {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.title {
+  font-weight: 800;
+  margin-bottom: 18px;
+  font-size: 18px;
+}
+.title span {
+  color: var(--green);
+  font-size: 14px;
+}
+.bed {
+  display: flex;
+  align-items: end;
+  background:
+    radial-gradient(ellipse 120% 38% at bottom, #df9b62 98%, transparent 99%),
+    radial-gradient(ellipse 120% 56% at bottom, #b6df78 99%, transparent 100%), #dbf4fd;
+  border-radius: 18px;
+  padding: 0 3% 12px;
+  height: clamp(145px, 24vh, 220px);
+}
+.slot {
+  width: 25%;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+}
+.slot > svg {
+  width: min(96%, 16vh);
+  transform-origin: center bottom;
+  animation: pop 0.58s both;
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.05) translateY(30%);
+  }
+  55% {
+    transform: scale(1.18) rotate(-8deg);
+  }
+  75% {
+    transform: scale(0.94) rotate(4deg);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.slot b {
+  font: 700 clamp(11px, 1.1vw, 16px) Arial;
+  background: #fffbea;
+  border-radius: 20px;
+  padding: 0.4em 0.7em;
+}
+.slot button {
+  width: clamp(44px, 5vw, 68px);
+  aspect-ratio: 1;
+  border: 2px dashed var(--green);
+  background: #fffe;
+  color: var(--green);
+  border-radius: 50%;
+  font-size: 30px;
+  margin-bottom: 14%;
+  position: relative;
+}
+.slot button[data-next='true'] {
+  animation: tap 1.6s infinite;
+}
+@keyframes tap {
+  50% {
+    box-shadow: 0 0 0 12px #ffffff70;
+    transform: scale(0.92);
+  }
+}
+.messages {
+  height: 240px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 10px;
+  font-size: 15px;
+}
+.messages p {
+  text-align: center;
+  font-size: 16px;
+  color: #607665;
+}
+.messages div {
+  background: #f2f5ee;
+  border-radius: 16px;
+  padding: 12px 16px;
+  align-self: start;
+  max-width: 95%;
+  line-height: 1.45;
+  animation: enter 0.28s ease-out;
+}
+.messages strong {
+  margin-right: 8px;
+  color: var(--green);
+}
+.messages .mine {
+  align-self: end;
+  background: #dcf6c7;
+}
+.input {
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  font-size: 15px;
+}
+.input button {
+  width: 36px;
+  height: 36px;
+  font-size: 22px;
+}
+.input button:disabled {
+  opacity: 0.35;
+}
+.note {
+  grid-column: 2;
+  text-align: center;
+  margin-top: 22px;
+  color: #62715d;
+}
+@media (max-width: 850px) {
+  .stage {
+    grid-template-columns: 100%;
+    width: min(92%, 520px);
+  }
+  .guide {
+    text-align: center;
+    margin-bottom: 20px;
+  }
+  .guide h2 {
+    margin: 8px 0;
+    font-size: 34px;
+  }
+  .guide p {
+    font-size: 15px;
+    min-height: auto;
+  }
+  .guide button {
+    margin-top: 12px;
+    padding: 10px 18px;
+    font-size: 14px;
+  }
+  .note {
+    grid-column: 1;
+    margin-top: 16px;
+    font-size: 12px;
+  }
+  .room {
+    padding: 14px;
+  }
+  .title {
+    font-size: 15px;
+    margin-bottom: 10px;
+  }
+  .messages {
+    height: 200px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .messages div {
+    padding: 9px 11px;
+  }
+  .bed {
+    height: clamp(122px, 19vh, 165px);
+  }
+  .slot > svg {
+    max-width: 12vh;
+  }
+  .input {
+    font-size: 13px;
+    padding: 4px 4px 4px 12px;
+  }
+}
+@media (max-height: 730px) {
+  .guide small,
+  .note {
+    display: none;
+  }
+  .guide h2 {
+    margin: 0 0 4px;
+  }
+  .guide {
+    margin-bottom: 10px;
+  }
+  .messages {
+    height: 178px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .messages div {
+    padding: 6px 10px;
+  }
+  .bed {
+    height: 120px;
+  }
+  .slot > svg {
+    max-width: 74px;
+  }
+  .room {
+    padding: 10px;
+  }
+  .title {
+    margin-bottom: 7px;
+  }
+}
+
+.pointer {
+  position: absolute;
+  pointer-events: none;
+  width: 58%;
+  left: 60%;
+  top: 65%;
+  animation: press 1.6s infinite;
+}
+@keyframes press {
+  0%,
+  100% {
+    transform: translate(25%, 20%);
+  }
+  50% {
+    transform: translate(-10%, -12%);
+  }
+}
+@media (max-height: 570px) {
+  .stage {
+    grid-template-columns: 31% 65%;
+    gap: 4%;
+    width: 95%;
+  }
+  .guide p,
+  .note,
+  .guide small {
+    display: none;
+  }
+  .guide h2 {
+    font-size: 24px;
+  }
+  .guide button {
+    font-size: 13px;
+    padding: 10px;
+  }
+  .messages {
+    height: 134px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .messages strong {
+    display: inline;
+    margin-right: 7px;
+  }
+  .messages div {
+    padding: 6px 8px;
+  }
+  .bed {
+    height: 100px;
+    padding-bottom: 5px;
+  }
+  .slot button {
+    margin-bottom: 3px;
+  }
+  .slot > svg {
+    max-width: 63px;
+  }
+  .title {
+    font-size: 14px;
+  }
+  .input {
+    padding: 2px 4px 2px 10px;
+    font-size: 12px;
+  }
+  .input button {
+    height: 28px;
+    width: 28px;
+  }
+}
+
+.messages .mine strong {
+  color: #265733;
+}
+.input button {
+  flex-shrink: 0;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (max-width: 850px) {
+  .messages div {
+    padding: 7px 9px;
+    max-width: 100%;
+  }
+  .input {
+    font-size: 12px;
+  }
+}
+@media (max-width: 380px), (max-height: 650px) {
+  .messages div {
+    font-size: 12px;
+    padding: 4px 7px;
+  }
+}
