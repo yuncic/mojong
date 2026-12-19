@@ -1,2 +1,8 @@
 packages:
   - '.'
+
+# 로컬 모델 실험은 Transformers.js의 브라우저 번들을 사용한다.
+allowBuilds:
+  onnxruntime-node: false
+  protobufjs: false
+  sharp: false
