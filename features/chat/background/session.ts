@@ -1,0 +1,307 @@
+import { memberNames } from '@/shared/memberNames';
+import {
+  nextPendingLength,
+  debatePrompt,
+  finishSpeech,
+  splitSpeech,
+  type Debate,
+} from '@/features/chat/debate';
+import {
+  type TabReply,
+  type TabRequest,
+  labels,
+  members,
+  parseMessage,
+  type Member,
+  type Room,
+  type RoomCommand,
+} from '@/shared/protocol';
+import { accept, next, relayPrompt, start, type Turn } from '@/features/chat/turn';
+
+export type ChatTab = {
+  id?: number;
+  send: (message: TabRequest) => void;
+};
+
+type ChatCommand = Exclude<RoomCommand, { type: 'ping' | 'openTab' }>;
+type Peer = NonNullable<Room['peers'][string]>;
+type Job = {
+  turn: Turn;
+  connection: ChatTab;
+  row: Room['rows'][number];
+  timer: ReturnType<typeof setTimeout>;
+};
+
+export function createSession(publish: (room: Room) => void) {
+  const tabs = new Map<ChatTab, { member: Member; peer?: Peer }>();
+  const jobs = new Map<Member, Job>();
+  const state: Room = { peers: {}, rows: [], busy: false, active: [], notice: '' };
+  let debate: (Debate & { connections: Map<Member, ChatTab>; waiting?: Member }) | undefined;
+  let lastAnswer = '';
+
+  function endDebate() {
+    debate = undefined;
+    delete state.progress;
+    delete state.discussion;
+  }
+
+  function select(member: Member) {
+    const busy = jobs.get(member)?.connection;
+    if (busy) return busy;
+    return (
+      [...tabs].find(([, tab]) => tab.member === member && tab.peer?.ready)?.[0] ??
+      [...tabs].find(([, tab]) => tab.member === member)?.[0]
+    );
+  }
+
+  function render() {
+    state.active = [...jobs.keys()];
+    state.busy = jobs.size > 0 || Boolean(debate);
+    state.peers = {};
+    for (const member of members) {
+      const connection = select(member);
+      const peer = connection && tabs.get(connection)?.peer;
+      if (peer) state.peers[member] = peer;
+    }
+    publish(state);
+  }
+
+  function stop(member: Member, message: string) {
+    const job = jobs.get(member);
+    if (!job) return;
+    endDebate();
+    jobs.delete(member);
+    clearTimeout(job.timer);
+    job.row.text = job.row.text ? `${job.row.text}\n(${message})` : message;
+    state.notice = message;
+    if (tabs.has(job.connection)) job.connection.send({ type: 'cancel', id: job.turn.id });
+    render();
+  }
+
+  function available(member: Member) {
+    const connection = select(member);
+    return Boolean(connection && tabs.get(connection)?.peer?.ready && !jobs.has(member));
+  }
+
+  function run(turn: Turn) {
+    const member = turn.member;
+    const connection = debate ? debate.connections.get(member) : select(member);
+    const peer = connection && tabs.get(connection)?.peer;
+    if (!connection || !peer?.ready || jobs.has(member)) {
+      endDebate();
+      state.notice = `@${memberNames(state.peers)[member]}에 이어서 보낼 수 없어요. 연결 상태를 확인해 주세요.`;
+      render();
+      return;
+    }
+    const row = { name: `@${memberNames(state.peers)[member]}`, text: '' };
+    state.rows.push(row);
+    const timer = setTimeout(() => stop(member, '응답 시간 초과'), 120000);
+    jobs.set(member, { row, turn, timer, connection });
+    connection.send({ type: 'start', id: turn.id, prompt: turn.prompt });
+    render();
+  }
+
+  function stopAll(message: string) {
+    if (debate && !jobs.size) {
+      endDebate();
+      state.notice = message;
+      render();
+    }
+    for (const member of jobs.keys()) stop(member, message);
+  }
+
+  function speak(member: Member) {
+    const control = state.discussion;
+    if (!debate || !control) return;
+    if (control.paused) {
+      debate.waiting = member;
+      state.progress = `일시정지 중 (${debate.history.length}/${debate.speakers.length * 2}) 다음 발언은 ${debate.names[member]}`;
+      render();
+      return;
+    }
+    delete debate.waiting;
+    control.closing = debate.history.length + 1 === debate.speakers.length * 2;
+    control.pending = 0;
+    state.progress = `토론 ${debate.history.length + 1}/${debate.speakers.length * 2}  ${debate.names[member]} 발언 중`;
+    run(start(member, debatePrompt(debate, member), ''));
+  }
+
+  function finishJob(job: Job) {
+    const { turn, row } = job;
+    const { member } = turn;
+    if (!turn.answer.trim()) return stop(member, '빈 응답');
+    const speech = debate && finishSpeech(debate, member, turn.answer);
+    if (debate && !speech) return stop(member, '빈 발언');
+    clearTimeout(job.timer);
+    jobs.delete(member);
+    state.latest = { member, id: turn.id };
+    lastAnswer = speech?.text ?? turn.answer;
+    if (debate && speech) {
+      row.text = speech.text;
+      if (speech.next) {
+        row.handoff = `${speech.recommended ? '추천' : '순서대로'} → ${debate.names[speech.next]}`;
+        speak(speech.next);
+      } else {
+        state.notice = `토론 완료 ${debate.history.length}회 발언`;
+        endDebate();
+        render();
+      }
+      return;
+    }
+    const following = next(turn);
+    if (following) run(following);
+    else {
+      if (!state.notice) state.notice = '완료';
+      render();
+    }
+  }
+
+  function connect(member: Member, connection: ChatTab) {
+    tabs.set(connection, { member });
+  }
+
+  function disconnect(connection: ChatTab) {
+    const tab = tabs.get(connection);
+    if (!tab) return;
+    tabs.delete(connection);
+    if (jobs.get(tab.member)?.connection === connection) stop(tab.member, '탭 연결 끊김');
+    render();
+  }
+
+  function receive(connection: ChatTab, event: TabReply) {
+    const tab = tabs.get(connection);
+    if (!tab) return;
+    const { member } = tab;
+    const job = jobs.get(member);
+    if (event.type === 'status') {
+      tab.peer = { model: labels[event.model], ready: event.ready, error: event.error };
+      if (job?.connection === connection && !event.ready) stop(member, '탭 상태 변경');
+      render();
+      return;
+    }
+    if (!job || job.connection !== connection || !accept(job.turn, member, event.id)) return;
+    const { turn, row } = job;
+    if (event.type === 'waiting') {
+      if (!turn.answer)
+        row.text = '전송 확인 중이에요. 탭에 질문이 남아 있다면 직접 보내도 답변을 기다릴게요.';
+      render();
+      return;
+    }
+    if (event.type === 'failed') return stop(member, '탭에서 전송 또는 답변 확인 실패');
+    if (event.type === 'snapshot' || event.type === 'delta') {
+      const text = event.type === 'snapshot' ? event.text : turn.answer + event.text;
+      if (text.length > 3500) return stop(member, '응답 길이 초과');
+      turn.answer = text;
+      row.text = debate ? splitSpeech(text).text : text;
+      render();
+      return;
+    }
+    finishJob(job);
+  }
+
+  function updateDiscussion(event: Extract<RoomCommand, { type: 'pause' | 'resume' | 'join' }>) {
+    const control = state.discussion;
+    if (!debate || !control || control.id !== event.id || control.closing) return;
+    if (event.type === 'join') {
+      const pending = nextPendingLength(control.pending, event.message);
+      if (pending === undefined) return;
+      const after = debate.history.length + (debate.waiting ? 0 : 1);
+      (debate.comments ??= []).push({ after, text: event.message });
+      control.pending = pending;
+      state.rows.push({ name: '나', text: event.message });
+    } else {
+      control.paused = event.type === 'pause';
+      if (!control.paused && debate.waiting) return speak(debate.waiting);
+    }
+    render();
+  }
+
+  function startDiscussion({ speakers, topic }: Extract<RoomCommand, { type: 'debate' }>) {
+    const firstSpeaker = speakers[0];
+    if (!firstSpeaker) return;
+    const connections = new Map<Member, ChatTab>();
+    const names: Partial<Record<Member, string>> = {};
+    for (const member of speakers) {
+      const connection = select(member);
+      const peer = connection && tabs.get(connection)?.peer;
+      if (jobs.size > 0 || !connection || !peer?.ready) {
+        state.notice = '토론 참여자의 연결 상태를 확인해 주세요.';
+        render();
+        return;
+      }
+      connections.set(member, connection);
+      names[member] = peer.model;
+    }
+    debate = { topic, speakers, names, history: [], connections };
+    state.discussion = {
+      id: crypto.randomUUID(),
+      paused: false,
+      closing: false,
+      pending: 0,
+      participants: speakers.map((member) => names[member]).join(', '),
+    };
+    state.notice = '';
+    state.rows = state.rows.slice(-24);
+    state.rows.push({ name: '나', text: topic });
+    speak(firstSpeaker);
+  }
+
+  function ask(event: Extract<RoomCommand, { type: 'ask' }>) {
+    const parsedMessage = parseMessage(event.message);
+    if (!parsedMessage) return;
+    const { targets, prompt } = parsedMessage;
+    const rounds = event.rounds ?? (event.follow ? 1 : 0);
+    if (event.share && event.share !== state.latest?.id) {
+      state.notice = '직전 답변이 바뀌었어요. 다시 선택해 주세요.';
+      render();
+      return;
+    }
+    const singlePartner = targets.length === 1 && (targets[0] === 'A' || targets[0] === 'B');
+    const canAlternate = singlePartner && available('A') && available('B');
+    if (!targets.every(available) || (rounds > 0 && !canAlternate)) {
+      state.notice = '대상 탭의 연결 또는 응답 상태를 확인해 주세요.';
+      render();
+      return;
+    }
+    state.notice = '';
+    if (!jobs.size) state.rows = state.rows.slice(-24);
+    const names = memberNames(state.peers);
+    state.rows.push({
+      name: '나',
+      text: [...targets.map((id) => `@${names[id]}`), prompt].join(' '),
+    });
+    const question = event.share ? relayPrompt(lastAnswer, prompt) : prompt;
+    for (const member of targets) {
+      run(
+        start(
+          member,
+          question,
+          event.follow || '앞 답변의 핵심에 대해 다른 의견이나 보완점을 짧게 제시해 줘.',
+          rounds,
+        ),
+      );
+    }
+  }
+
+  function dispatch(event: ChatCommand) {
+    if (event.type === 'stop') {
+      if (event.member) stop(event.member, '중단됨');
+      else stopAll('중단됨');
+      return;
+    }
+    if (event.type === 'pause' || event.type === 'resume' || event.type === 'join') {
+      updateDiscussion(event);
+      return;
+    }
+    if (debate) return;
+    if (event.type === 'debate') startDiscussion(event);
+    else ask(event);
+  }
+
+  function notify(message: string) {
+    state.notice = message;
+    render();
+  }
+
+  return { connect, disconnect, receive, dispatch, stopAll, select, render, notify };
+}

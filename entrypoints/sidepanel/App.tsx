@@ -5,7 +5,7 @@ import mascot from '../../Img/mojong-mascot-peek.png';
 import styles from './App.module.css';
 
 export default function App() {
-  const [state, setState] = useState<Room>({ peers: {}, rows: [], busy: false, notice: '' });
+  const [state, setState] = useState<Room>({ peers: {}, rows: [], active: [], busy: false, notice: '' });
   const [message, setMessage] = useState('@A ');
   const [instruction, setInstruction] = useState(
     'What city is mentioned in the previous answer? Give only the city name.',
@@ -27,7 +27,7 @@ export default function App() {
       });
       connection.onDisconnect.addListener(() => {
         if (!closed) {
-          setState({ peers: {}, rows: [], busy: false, notice: '다시 연결 중' });
+          setState({ peers: {}, rows: [], active: [], busy: false, notice: '다시 연결 중' });
           timer = setTimeout(connect, 500);
         }
       });

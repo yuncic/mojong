@@ -1,25 +1,57 @@
+import { webMembers, webSites } from './webSites';
 import { z } from 'zod';
 
-export const members = ['A', 'B'] as const;
+export const members = webMembers;
 export type Member = (typeof members)[number];
 export const sites = {
-  A: 'http://127.0.0.1:4177/mojong-lab',
-  B: 'http://127.0.0.1:4178/mojong-lab',
+  A: 'http://127.0.0.1:4177',
+  B: 'http://127.0.0.1:4178',
 };
+export function identify(url?: string) {
+  const page = url?.split(/[?#]/, 1)[0];
+  const web = webMembers.find((m) => webSites[m] === page);
+  if (web) return web;
+  return (['A', 'B'] as const).find(
+    (m) => url === `${sites[m]}/chat` || url === `${sites[m]}/demo`,
+  );
+}
 const id = z.string().uuid();
 const text = z.string().min(1).max(4096);
+export function parseMessage(message: string) {
+  const match = /^(@[ABCD](?: +@[ABCD]){0,3}) +(?!@[A-Z](?: |$))(\S.*)$/.exec(message.trim());
+  if (!match) return;
+  const targets = match[1]!.split(/ +/).map((token) => token[1] as Member);
+  if (new Set(targets).size !== targets.length) return;
+  return { targets, prompt: match[2]! };
+}
 export const command = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('open') }),
-  z.object({ type: z.literal('stop') }),
+  z.object({ type: z.literal('ping') }),
+  z.object({ type: z.literal('openTab'), member: z.enum(webMembers) }),
+  z.object({ type: z.literal('pause'), id }),
+  z.object({ type: z.literal('resume'), id }),
+  z.object({ type: z.literal('join'), id, message: z.string().trim().min(1).max(512) }),
+  z.object({
+    type: z.literal('debate'),
+    topic: z.string().trim().min(1).max(512),
+    speakers: z
+      .array(z.enum(members))
+      .min(2)
+      .max(4)
+      .refine((ms) => new Set(ms).size === ms.length),
+  }),
+  z.object({ type: z.literal('stop'), member: z.enum(members).optional() }),
   z.object({
     type: z.literal('ask'),
     message: z
       .string()
-      .max(512)
-      .regex(/^@[AB] +\S/),
+      .max(524) // 본문 512자와 내부 라우팅 접두어 최대 12자
+      .regex(/^@[ABCD] +\S/),
     follow: z.string().trim().max(240),
+    rounds: z.number().int().min(0).max(6).optional(),
+    share: id.optional(),
   }),
 ]);
+export type RoomCommand = z.infer<typeof command>;
 export const request = z.discriminatedUnion('type', [
   z.object({ type: z.literal('start'), id, prompt: text }),
   z.object({ type: z.literal('cancel'), id }),
@@ -27,22 +59,48 @@ export const request = z.discriminatedUnion('type', [
 export const reply = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('status'),
-    model: z.enum(['fixture', 'qwen', 'smol']),
+    model: z.enum(['fixture', 'qwen', 'smol', 'chatgpt', 'gemini', 'claude', 'muse']),
     ready: z.boolean(),
     error: z.string().max(120).optional(),
   }),
+  z.object({ type: z.literal('waiting'), id }),
+  z.object({ type: z.literal('snapshot'), id, text }),
   z.object({ type: z.literal('delta'), id, text }),
   z.object({ type: z.literal('done'), id }),
   z.object({ type: z.literal('failed'), id }),
 ]);
+export type TabRequest = z.infer<typeof request>;
+export type TabReply = z.infer<typeof reply>;
 export const room = z.object({
+  opening: z.array(z.enum(webMembers)).optional(),
+  checkTab: z.array(z.enum(webMembers)).optional(),
   peers: z.record(
     z.string(),
     z.object({ model: z.string(), ready: z.boolean(), error: z.string().optional() }),
   ),
-  rows: z.array(z.object({ name: z.string(), text: z.string() })),
+  rows: z.array(z.object({ name: z.string(), text: z.string(), handoff: z.string().optional() })),
+  progress: z.string().optional(),
+  discussion: z
+    .object({
+      id,
+      paused: z.boolean(),
+      closing: z.boolean(),
+      pending: z.number(),
+      participants: z.string(),
+    })
+    .optional(),
+  active: z.array(z.enum(members)).default([]),
+  latest: z.object({ id, member: z.enum(members) }).optional(),
   busy: z.boolean(),
   notice: z.string(),
 });
 export type Room = z.infer<typeof room>;
-export const labels = { fixture: '테스트', qwen: 'Qwen2.5 0.5B', smol: 'SmolLM2 360M' };
+export const labels = {
+  chatgpt: 'ChatGPT',
+  gemini: 'Gemini',
+  claude: 'Claude',
+  muse: 'Muse',
+  fixture: '테스트',
+  qwen: 'Qwen2.5 0.5B',
+  smol: 'SmolLM2 360M',
+};
