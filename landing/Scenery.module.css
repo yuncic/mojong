@@ -1,0 +1,81 @@
+.scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.scene svg {
+  position: absolute;
+}
+.hills {
+  width: 100%;
+  height: 44%;
+  left: 0;
+  bottom: -1px;
+}
+.sun {
+  width: min(11vw, 17vh);
+  top: 17%;
+  right: 12%;
+  animation: rock 6s ease-in-out infinite;
+}
+.left {
+  width: 19%;
+  top: 24%;
+  left: -4%;
+}
+.right {
+  width: 21%;
+  top: 39%;
+  right: -6%;
+}
+.tiny {
+  width: 9%;
+  top: 14%;
+  left: 23%;
+  opacity: 0.75;
+}
+.bee {
+  width: min(12vw, 18vh);
+  left: 12%;
+  top: 40%;
+  animation: fly 4s ease-in-out infinite;
+}
+@keyframes rock {
+  50% {
+    transform: rotate(-13deg);
+  }
+}
+@keyframes fly {
+  50% {
+    transform: translate(10%, -13%);
+  }
+}
+@media (max-width: 720px) {
+  .hills {
+    width: 135%;
+    left: -18%;
+    height: 38%;
+  }
+  .sun {
+    top: 12%;
+    right: 6%;
+    width: 18%;
+  }
+  .bee {
+    width: 20%;
+    left: 3%;
+    top: 49%;
+  }
+  .left {
+    width: 30%;
+    top: 18%;
+  }
+  .tiny {
+    display: none;
+  }
+  .right {
+    width: 32%;
+    top: 48%;
+  }
+}

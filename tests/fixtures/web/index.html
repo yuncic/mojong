@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>로컬 채팅</title>
+    <style>
+      body {
+        font: 16px/1.6 system-ui;
+        max-width: 42rem;
+        margin: 6vh auto;
+        padding: 1rem;
+        color: #243040;
+      }
+      article {
+        padding: 1rem;
+        background: #f3f6fa;
+        margin: 1rem 0;
+        border-radius: 1rem;
+      }
+      p {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      textarea {
+        width: 100%;
+        font: inherit;
+      }
+      button {
+        font: inherit;
+        padding: 0.5rem 1rem;
+      }
+    </style>
+    <script type="module" src="/tab.js"></script>
+  </head>
+  <body>
+    <h1></h1>
+    <p role="status">준비 중</p>
+    <section role="log"></section>
+    <form>
+      <textarea aria-label="질문" disabled></textarea>
+      <button type="submit" disabled>전송</button>
+      <button type="button" hidden>중단</button>
+    </form>
+  </body>
+</html>
