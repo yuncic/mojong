@@ -1,37 +1,45 @@
 <!doctype html>
 <html lang="ko">
-  <meta charset="utf-8" /><title>모종 테스트 탭</title>
-  <style>
-    body {
-      font: 16px/1.6 system-ui;
-      background: #f6f8ef;
-      color: #235439;
-      margin: 10vh auto;
-      width: min(88%, 620px);
-    }
-    button,
-    pre {
-      font: inherit;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      padding: 1em;
-      border: none;
-      background: white;
-      border-radius: 15px;
-    }
-    button {
-      background: #235439;
-      color: white;
-      cursor: pointer;
-    }
-  </style>
-  <h1></h1>
-  <p>이 페이지는 모종이 제어하는 실험 탭입니다. 실제 서비스 계정에 접근하지 않습니다.</p>
-  <button></button>
-  <p id="status">테스트 응답 준비됨</p>
-  <h3>받은 메시지</h3>
-  <pre id="input"></pre>
-  <h3>보낸 답변</h3>
-  <pre id="output"></pre>
-  <script type="module" src="/tab.js"></script>
+  <head>
+    <meta charset="utf-8" />
+    <title>로컬 채팅</title>
+    <style>
+      body {
+        font: 16px/1.6 system-ui;
+        max-width: 42rem;
+        margin: 6vh auto;
+        padding: 1rem;
+        color: #243040;
+      }
+      article {
+        padding: 1rem;
+        background: #f3f6fa;
+        margin: 1rem 0;
+        border-radius: 1rem;
+      }
+      p {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      textarea {
+        width: 100%;
+        font: inherit;
+      }
+      button {
+        font: inherit;
+        padding: 0.5rem 1rem;
+      }
+    </style>
+    <script type="module" src="/tab.js"></script>
+  </head>
+  <body>
+    <h1></h1>
+    <p role="status">준비 중</p>
+    <section role="log"></section>
+    <form>
+      <textarea aria-label="질문" disabled></textarea>
+      <button type="submit" disabled>전송</button>
+      <button type="button" hidden>중단</button>
+    </form>
+  </body>
 </html>

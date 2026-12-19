@@ -7,7 +7,7 @@ env.useBrowserCache = false;
 env.backends.onnx.wasm.wasmPaths = location.origin + '/';
 env.backends.onnx.wasm.numThreads = 1;
 let generate;
-self.onmessage = async ({ data: { id, prompt, model } }) => {
+self.onmessage = async ({ data: { prompt, model } }) => {
   try {
     if (model) {
       generate = await pipeline('text-generation', model, { device: 'wasm', dtype: 'q4' });
@@ -17,16 +17,16 @@ self.onmessage = async ({ data: { id, prompt, model } }) => {
     const streamer = new TextStreamer(generate.tokenizer, {
       skip_prompt: true,
       skip_special_tokens: true,
-      callback_function: (text) => self.postMessage({ type: 'delta', id, text }),
+      callback_function: (text) => self.postMessage({ type: 'delta', text }),
     });
     await generate([{ role: 'user', content: prompt }], {
       max_new_tokens: 16,
       do_sample: false,
       streamer,
     });
-    self.postMessage({ type: 'done', id });
+    self.postMessage({ type: 'done' });
   } catch (error) {
     console.error(error);
-    self.postMessage({ type: 'failed', id });
+    self.postMessage({ type: 'failed' });
   }
 };

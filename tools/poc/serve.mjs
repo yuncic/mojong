@@ -2,7 +2,8 @@ import { createServer } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
 import { extname } from 'node:path';
 const routes = new Map([
-  ['/mojong-lab', 'tests/fixtures/web/index.html'],
+  ['/demo', 'tests/fixtures/web/index.html'],
+  ['/chat', 'tests/fixtures/web/index.html'],
   ['/model.js', 'tests/fixtures/web/model.js'],
   ['/tab.js', 'tests/fixtures/web/tab.js'],
 ]);
@@ -65,6 +66,6 @@ export function serve(port) {
 if (import.meta.main) {
   for (const port of [4177, 4178]) {
     await serve(port);
-    console.log('http://127.0.0.1:' + port + '/mojong-lab');
+    console.log('http://127.0.0.1:' + port + '/chat');
   }
 }
