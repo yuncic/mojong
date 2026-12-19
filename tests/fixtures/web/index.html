@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><title>모종 테스트 탭</title>
+  <style>
+    body {
+      font: 16px/1.6 system-ui;
+      background: #f6f8ef;
+      color: #235439;
+      margin: 10vh auto;
+      width: min(88%, 620px);
+    }
+    button,
+    pre {
+      font: inherit;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      padding: 1em;
+      border: none;
+      background: white;
+      border-radius: 15px;
+    }
+    button {
+      background: #235439;
+      color: white;
+      cursor: pointer;
+    }
+  </style>
+  <h1></h1>
+  <p>이 페이지는 모종이 제어하는 실험 탭입니다. 실제 서비스 계정에 접근하지 않습니다.</p>
+  <button></button>
+  <p id="status">테스트 응답 준비됨</p>
+  <h3>받은 메시지</h3>
+  <pre id="input"></pre>
+  <h3>보낸 답변</h3>
+  <pre id="output"></pre>
+  <script type="module" src="/tab.js"></script>
+</html>

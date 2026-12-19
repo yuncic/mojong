@@ -19,3 +19,6 @@ coverage/
 
 # OS
 .DS_Store
+
+# Local web model weights
+.poc-models/
