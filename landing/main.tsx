@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { Scenery } from './Scenery';
+import { ConversationComparison } from './ConversationComparison';
 import { GardenDemo } from './GardenDemo';
 import { friends, Vegetable } from './Vegetable';
 import logo from '../public/icons/128.png';
@@ -8,9 +9,9 @@ import s from './Page.module.css';
 const storeUrl =
   'https://chromewebstore.google.com/detail/mojong/ijfkkidjapnonfdhjplfpklmdnndppcd?hl=ko';
 
-function InstallButton() {
+function InstallButton({ primary = false }: { primary?: boolean }) {
   return (
-    <a className={s.chrome} href={storeUrl}>
+    <a className={primary ? s.cta : s.chrome} href={storeUrl}>
       <span aria-hidden="true" />
       Chrome에 추가
     </a>
@@ -51,11 +52,12 @@ function Header() {
     <header>
       <Brand />
       <nav>
-        <a href="#home">모종 소개</a>
-        <a href="#demo">사용 방법</a>
+        <a href="#compare">모종 소개</a>
         <a href="#faq">자주 묻는 질문</a>
       </nav>
-      <InstallButton />
+      <a className={s.preview} href="#demo">
+        대화 미리보기
+      </a>
     </header>
   );
 }
@@ -85,9 +87,7 @@ function Hero() {
           <br />
           서로의 답변을 이어가며 함께 이야기해요.
         </p>
-        <a href="#demo" className={s.cta}>
-          모종 체험하기
-        </a>
+        <InstallButton primary />
       </div>
       <div className={s.cast}>
         {friends.map((name) => (
@@ -97,7 +97,7 @@ function Hero() {
           </a>
         ))}
       </div>
-      <a className={s.scroll} href="#demo">
+      <a className={s.scroll} href="#compare">
         스크롤해서 만나보기 <span />
       </a>
     </section>
@@ -121,6 +121,7 @@ function App() {
     <>
       <main>
         <Hero />
+        <ConversationComparison />
         <GardenDemo />
         <FAQ />
       </main>
