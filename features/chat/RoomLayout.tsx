@@ -28,7 +28,7 @@ export function RoomHeader({ fullPage }: Layout) {
     <header>
       <img src="/icons/128.png" alt="빼꼼이" />
       <strong>mojong</strong>
-      <small>그룹 채팅</small>
+      <small>{supportsTabs ? '새 채팅만 연결할 수 있어요' : '그룹 채팅'}</small>
       {!fullPage && (
         <button
           type="button"
