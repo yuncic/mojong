@@ -1,3 +1,4 @@
+import { createHistoryWriter, readHistory } from '@/features/chat/background/history';
 import type { Browser } from 'wxt/browser';
 import { createSession, type ChatTab } from '@/features/chat/background/session';
 import { createTabLauncher } from '@/features/chat/openTab';
@@ -9,7 +10,17 @@ type Port = Browser.runtime.Port;
 export default defineBackground(() => {
   void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
   const panels = new Set<Port>();
-  const session = createSession(publish);
+  const save = createHistoryWriter();
+  const session = createSession(publish, (history) => {
+    void save(history).catch(() => console.warn('대화 기록 저장 실패'));
+  });
+  const ready = readHistory()
+    .then((history) => {
+      if (history) session.restore(history);
+    })
+    .catch(() => console.warn('대화 기록 복구 실패'));
+
+  // Bind ports synchronously on wake-up, then process their events in arrival order.
   const launcher = createTabLauncher(session.render);
   let latest: Room | undefined;
 
@@ -34,9 +45,10 @@ export default defineBackground(() => {
       waitsForStop: port.sender?.url?.startsWith('https://'),
       send: (message) => port.postMessage(message),
     };
-    session.connect(member, connection);
-    port.onDisconnect.addListener(() => session.disconnect(connection));
-    port.onMessage.addListener((raw) => {
+    void ready.then(() => session.connect(member, connection));
+    port.onDisconnect.addListener(() => void ready.then(() => session.disconnect(connection)));
+    port.onMessage.addListener(async (raw) => {
+      await ready;
       const parsed = reply.safeParse(raw);
       if (!parsed.success) return;
       const event = parsed.data;
@@ -46,13 +58,17 @@ export default defineBackground(() => {
   }
 
   function connectPanel(port: Port) {
-    panels.add(port);
-    port.onDisconnect.addListener(() => {
+    void ready.then(() => {
+      panels.add(port);
+      session.render();
+    });
+    port.onDisconnect.addListener(async () => {
+      await ready;
       panels.delete(port);
       if (panels.size === 0) session.stopAll('모든 채팅 화면을 닫아 중단했어요.');
     });
-    session.render();
-    port.onMessage.addListener((raw) => {
+    port.onMessage.addListener(async (raw) => {
+      await ready;
       const parsed = command.safeParse(raw);
       if (!parsed.success) return;
       const event = parsed.data;

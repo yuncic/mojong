@@ -1,3 +1,4 @@
+import type { History } from './history';
 import { memberNames } from '@/shared/memberNames';
 import {
   nextPendingLength,
@@ -33,12 +34,25 @@ type Job = {
   timer: ReturnType<typeof setTimeout>;
 };
 
-export function createSession(publish: (room: Room) => void) {
+export function createSession(publish: (room: Room) => void, save?: (history: History) => void) {
   const tabs = new Map<ChatTab, { member: Member; peer?: Peer }>();
   const jobs = new Map<Member, Job>();
   const state: Room = { peers: {}, rows: [], busy: false, active: [], notice: '' };
   let debate: (Debate & { connections: Map<Member, ChatTab>; waiting?: Member }) | undefined;
   let lastAnswer = '';
+
+  function restore(history: History) {
+    state.rows = history.rows;
+    state.latest = history.latest;
+    lastAnswer = history.lastAnswer;
+    // Never resume a pending send or infer completion from a partial answer.
+    const interrupted = '연결이 끊겨 중단됐어요.';
+    state.notice = history.busy ? interrupted : history.notice;
+    for (const index of history.pending) {
+      const row = state.rows[index];
+      if (row) row.text = row.text ? `${row.text}\n(${interrupted})` : interrupted;
+    }
+  }
 
   function endDebate() {
     debate = undefined;
@@ -64,6 +78,14 @@ export function createSession(publish: (room: Room) => void) {
       const peer = connection && tabs.get(connection)?.peer;
       if (peer) state.peers[member] = peer;
     }
+    save?.({
+      rows: state.rows,
+      latest: state.latest,
+      notice: state.notice,
+      busy: state.busy,
+      lastAnswer,
+      pending: [...jobs.values()].map((job) => state.rows.indexOf(job.row)),
+    });
     publish(state);
   }
 
@@ -310,5 +332,5 @@ export function createSession(publish: (room: Room) => void) {
     render();
   }
 
-  return { connect, disconnect, receive, dispatch, stopAll, select, render, notify };
+  return { restore, connect, disconnect, receive, dispatch, stopAll, select, render, notify };
 }

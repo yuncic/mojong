@@ -1,3 +1,5 @@
+import { trackConversation } from '@/adapters/web/conversation';
+import { siteFor } from '@/adapters/web/sites';
 import { observeWebChat } from '@/adapters/web-chat';
 import { identify, request } from '@/shared/protocol';
 import { observeChat } from '@/adapters/local-chat';
@@ -6,6 +8,8 @@ export default defineContentScript({
   matches: ['http://127.0.0.1/chat', 'http://127.0.0.1/demo'],
   main(ctx) {
     if (!identify(location.href)) return;
+    const conversation =
+      location.protocol === 'https:' ? trackConversation(siteFor(location.hostname)) : undefined;
     let dispose: (() => void) | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     ctx.onInvalidated(() => {
@@ -32,7 +36,7 @@ export default defineContentScript({
         } catch {
           queueMicrotask(close);
         }
-      });
+      }, conversation);
       port.onMessage.addListener((raw) => {
         if (closed || ctx.isInvalid) return;
         const parsed = request.safeParse(raw);
