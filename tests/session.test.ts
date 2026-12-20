@@ -58,3 +58,21 @@ test('응답 제한 시간이 지나면 해당 턴만 취소하고 후속 질문
     vi.useRealTimers();
   }
 });
+
+test('웹 탭이 중단을 확인할 때까지 다음 전송을 막고 이전 응답을 무시한다', () => {
+  const { session, first, second, latest, id } = setup();
+  Object.assign(first.tab, { waitsForStop: true });
+  session.dispatch({ type: 'stop' });
+  expect(latest()?.peers.A?.ready).toBe(false);
+  const ask = { type: 'ask', message: '@A 다시 질문', follow: '' } as const;
+  session.dispatch(ask);
+  expect(first.messages.map((event) => event.type)).toEqual(['start', 'cancel']);
+  session.receive(first.tab, { type: 'status', ready: true, model: 'chatgpt' });
+  session.dispatch(ask);
+  expect(first.messages.at(-1)).toMatchObject({ type: 'start', prompt: '다시 질문' });
+  session.receive(first.tab, { type: 'snapshot', id, text: '늦은 응답' });
+  session.receive(first.tab, { type: 'done', id });
+  expect(latest()?.rows.at(-1)?.text).toBe('');
+  expect(second.messages).toHaveLength(0);
+  session.stopAll('종료');
+});

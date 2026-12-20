@@ -3,6 +3,7 @@ import type { TabReply, TabRequest } from '@/shared/protocol';
 
 import { siteFor } from './web/sites';
 import { normalize, readEditor, stopButton, visible, type RowFilter } from './web/dom';
+import { waitForCancellation } from './web/cancellation';
 import { trackConversation } from './web/conversation';
 
 type Job = {
@@ -18,6 +19,7 @@ export function observeWebChat(emit: (event: TabReply) => void) {
   const conversation = trackConversation(site);
   const model = site.model;
   let blocked = false;
+  let cancellation: ReturnType<typeof waitForCancellation> | undefined;
   let active: Job | undefined;
   function reason(editor?: HTMLElement) {
     if (blocked) return '새 채팅 필요';
@@ -31,7 +33,40 @@ export function observeWebChat(emit: (event: TabReply) => void) {
     settle = undefined;
     stableText = undefined;
   }
+  function cancel(job: Job) {
+    resetSettle();
+    active = undefined;
+    prior = undefined;
+    if (job.phase === 'filling' || job.phase === 'ready') {
+      const editor = visible(site.editor);
+      blocked = false;
+      if (editor && readEditor(site, editor).trim() === job.prompt.trim()) fill(editor, '');
+      inspect();
+      return;
+    }
+    emit({ type: 'status', model, ready: false, error: '중단 확인 중' });
+    cancellation = waitForCancellation(
+      site,
+      () => {
+        const question = conversation.findQuestion(job.prompt, job.rows, true);
+        if (!question || conversation.hasLaterQuestion(question)) return;
+        return { question, response: conversation.findResponse(question, job.rows) };
+      },
+      (turn) => {
+        cancellation?.dispose();
+        cancellation = undefined;
+        if (turn) {
+          conversation.rememberInterruption(turn.question, turn.response);
+          blocked = false;
+        }
+        inspect();
+      },
+    );
+    cancellation.inspect();
+  }
+
   function inspect() {
+    if (cancellation) return cancellation.inspect();
     const editor = visible(site.editor);
     const job = active;
     if (!job) {
@@ -129,12 +164,10 @@ export function observeWebChat(emit: (event: TabReply) => void) {
   return {
     receive(event: TabRequest) {
       if (event.type === 'cancel') {
-        if (active?.id === event.id) {
-          resetSettle();
-          const sent = active.phase === 'posted';
-          blocked = sent || active.phase === 'clicked';
-          active = undefined;
-          if (sent) stopButton()?.click();
+        if (active?.id === event.id) cancel(active);
+        else if (!active && !cancellation) {
+          // Completion and cancellation can cross on the port.
+          prior = undefined;
           inspect();
         }
         return;
@@ -162,6 +195,8 @@ export function observeWebChat(emit: (event: TabReply) => void) {
     },
     disconnect() {
       resetSettle();
+      cancellation?.dispose();
+      cancellation = undefined;
       observer.disconnect();
       document.removeEventListener('input', inspect);
       active = undefined;

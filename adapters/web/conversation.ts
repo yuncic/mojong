@@ -17,6 +17,30 @@ export function trackConversation(site: Site) {
   const currentPage = () => location.origin + location.pathname;
   let boundPage = currentPage();
   let previous: HTMLElement | undefined;
+  let interruption: { node: HTMLElement; text: string; index: number } | undefined;
+  function questionNodes() {
+    const selector = [site.question, site.extraQuestions].filter(Boolean).join(',');
+    return Array.from(document.querySelectorAll<HTMLElement>(selector)).filter(
+      (node) =>
+        node.getClientRects().length &&
+        !node.closest(
+          'form, [contenteditable=true], [role=textbox], [data-chatgpt-composer], [data-chatgpt-assistant-response], [aria-label="DIL content"],[data-message-author-role="assistant"]',
+        ),
+    );
+  }
+
+  // A stopped turn can have only a user row. ChatGPT remounts that row on the next send.
+  function interruptedQuestion() {
+    if (!interruption) return;
+    if (!interruption.node.isConnected) {
+      const replacement = questionNodes()[interruption.index];
+      if (replacement && matchesPrompt(replacement, interruption.text, site)) {
+        interruption.node = replacement;
+      }
+    }
+    return interruption.node;
+  }
+
   let previousKey: string | null = null;
 
   const lastResponse = () =>
@@ -34,7 +58,10 @@ export function trackConversation(site: Site) {
     refreshPrevious();
     if (
       currentPage() !== boundPage ||
-      (!site.captureRows && (previous !== lastResponse() || (!previous && visible(site.question))))
+      (!site.captureRows &&
+        (previous !== lastResponse() ||
+          (!previous && !interruption && visible(site.question)) ||
+          (interruption && !interruptedQuestion()?.isConnected)))
     )
       return '새 채팅 필요';
     if (!editor) return visible('a[href*="/login"]') ? '로그인 필요' : '입력창 대기';
@@ -45,21 +72,25 @@ export function trackConversation(site: Site) {
 
   function findQuestion(prompt: string, rows: RowFilter | undefined, clicked: boolean) {
     refreshPrevious();
-    const questions = Array.from(document.querySelectorAll<HTMLElement>(site.question));
-    if (site.extraQuestions)
-      questions.push(...document.querySelectorAll<HTMLElement>(site.extraQuestions));
-    return questions.reverse().find((question) => {
-      if (rows && (!clicked || !rows.isNewQuestion(question))) return false;
-      if (!question.getClientRects().length) return false;
-      if (
-        question.closest(
-          'form, [contenteditable=true], [role=textbox], [data-chatgpt-composer], [data-chatgpt-assistant-response], [aria-label="DIL content"],[data-message-author-role="assistant"]',
+    const boundary = interruptedQuestion() ?? previous;
+    return questionNodes()
+      .reverse()
+      .find((question) => {
+        if (rows && (!clicked || !rows.isNewQuestion(question))) return false;
+        if (
+          !rows &&
+          boundary &&
+          (!boundary.isConnected || !follows(boundary, question) || boundary.contains(question))
         )
-      )
-        return false;
-      if (!rows && previous && !follows(previous, question)) return false;
-      return matchesPrompt(question, prompt, site);
-    });
+          return false;
+        return matchesPrompt(question, prompt, site);
+      });
+  }
+
+  function hasLaterQuestion(question: HTMLElement) {
+    return Array.from(document.querySelectorAll<HTMLElement>(site.question)).some(
+      (node) => node.getClientRects().length && !question.contains(node) && follows(question, node),
+    );
   }
 
   function findResponse(question: HTMLElement, rows?: RowFilter) {
@@ -69,7 +100,18 @@ export function trackConversation(site: Site) {
     if (follows(question, response)) return response;
   }
 
+  function rememberInterruption(question: HTMLElement, response?: HTMLElement) {
+    if (response) remember(response);
+    interruption = {
+      node: question,
+      text: question.innerText,
+      index: questionNodes().indexOf(question),
+    };
+    boundPage = currentPage();
+  }
+
   function remember(response: HTMLElement) {
+    interruption = undefined;
     previous = response;
     previousKey = site.responseKey?.(response) ?? null;
     boundPage = currentPage();
@@ -80,5 +122,13 @@ export function trackConversation(site: Site) {
     return Boolean(site.captureRows) || previous === lastResponse();
   }
 
-  return { reason, findQuestion, findResponse, remember, canSubmit };
+  return {
+    reason,
+    hasLaterQuestion,
+    findQuestion,
+    findResponse,
+    remember,
+    rememberInterruption,
+    canSubmit,
+  };
 }

@@ -20,6 +20,7 @@ import { accept, next, relayPrompt, start, type Turn } from '@/features/chat/tur
 
 export type ChatTab = {
   id?: number;
+  waitsForStop?: boolean;
   send: (message: TabRequest) => void;
 };
 
@@ -74,7 +75,13 @@ export function createSession(publish: (room: Room) => void) {
     clearTimeout(job.timer);
     job.row.text = job.row.text ? `${job.row.text}\n(${message})` : message;
     state.notice = message;
-    if (tabs.has(job.connection)) job.connection.send({ type: 'cancel', id: job.turn.id });
+    const tab = tabs.get(job.connection);
+    if (tab) {
+      if (job.connection.waitsForStop && tab.peer?.ready) {
+        tab.peer = { ...tab.peer, ready: false, error: '중단 확인 중' };
+      }
+      job.connection.send({ type: 'cancel', id: job.turn.id });
+    }
     render();
   }
 
