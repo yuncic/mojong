@@ -90,7 +90,9 @@ mount();
    <main></main>
    <form data-chatgpt-composer>
     <div id="prompt-textarea" class="ProseMirror" contenteditable="true"><p></p></div>
-    <button type="button" aria-label="음성 입력">Mic</button>
+    <button type="button">Mic</button>
+    <svg role="button" width="20" height="20"></svg>
+    <svg role="button" aria-label="Send" width="20" height="20"></svg>
     <button type="submit" aria-label="${manual ? '수동 제출' : '프롬프트 보내기'}" disabled>Go</button>
    </form>
    <script>

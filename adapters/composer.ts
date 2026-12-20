@@ -4,9 +4,11 @@ const sendLabel =
 export function sendButton(editor: HTMLElement) {
   const form = editor.closest('form');
   const scope = form ?? document;
-  const buttons = Array.from(scope.querySelectorAll<HTMLElement>('button,[role="button"]')).filter(
-    (button) =>
-      button.getClientRects().length && !button.matches(':disabled,[aria-disabled=true],[hidden]'),
+  const buttons = Array.from(scope.querySelectorAll('button,[role="button"]')).filter(
+    (button): button is HTMLElement =>
+      button instanceof HTMLElement &&
+      button.getClientRects().length > 0 &&
+      !button.matches(':disabled,[aria-disabled=true],[hidden]'),
   );
   const named = buttons.find((button) => {
     const label = (button.getAttribute('aria-label') ?? button.title).trim();
