@@ -14,9 +14,12 @@ type Job = {
   rows?: RowFilter;
 };
 
-export function observeWebChat(emit: (event: TabReply) => void) {
+export function observeWebChat(
+  emit: (event: TabReply) => void,
+  conversation = trackConversation(siteFor(location.hostname)),
+) {
   const site = siteFor(location.hostname);
-  const conversation = trackConversation(site);
+
   const model = site.model;
   let cancellation: ReturnType<typeof waitForCancellation> | undefined;
   let active: Job | undefined;
@@ -151,6 +154,7 @@ export function observeWebChat(emit: (event: TabReply) => void) {
       'hidden',
       'disabled',
       'aria-disabled',
+      'aria-busy',
       'aria-label',
       'class',
     ],
