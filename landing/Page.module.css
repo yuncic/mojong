@@ -157,10 +157,14 @@ em svg {
   color: white;
   padding: 15px 32px;
   font-size: 19px;
-  gap: 16px;
 }
-.cta span {
-  font: 24px Arial;
+.faq a {
+  color: var(--green);
+  text-decoration: underline;
+}
+footer .chrome {
+  width: fit-content;
+  margin: auto;
 }
 .cta:hover,
 .chrome:hover {

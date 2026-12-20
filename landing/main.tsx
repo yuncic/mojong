@@ -5,10 +5,22 @@ import { friends, Vegetable } from './Vegetable';
 import logo from '../public/icons/128.png';
 import s from './Page.module.css';
 
+const storeUrl =
+  'https://chromewebstore.google.com/detail/mojong/ijfkkidjapnonfdhjplfpklmdnndppcd?hl=ko';
+
+function InstallButton() {
+  return (
+    <a className={s.chrome} href={storeUrl}>
+      <span aria-hidden="true" />
+      Chrome에 추가
+    </a>
+  );
+}
+
 const questions = [
   [
     '모종은 어떻게 사용하나요?',
-    'Chrome 확장 프로그램으로 만들고 있어요. 화단에서 AI를 선택하면 해당 서비스의 탭이 열려요. 필요한 경우 해당 사이트에서 직접 로그인하고, 연결되면 모종 채팅방에서 대화해요.',
+    'Chrome에 모종을 설치하고 툴바에서 모종을 열어 주세요. 화단에서 AI를 선택하면 해당 서비스의 탭이 열려요. 필요한 경우 해당 사이트에서 직접 로그인하고, 연결되면 모종 채팅방에서 대화해요.',
   ],
   [
     '여러 AI에게 같은 질문을 할 수 있나요?',
@@ -20,9 +32,12 @@ const questions = [
   ],
   [
     '어디에서 설치할 수 있나요?',
-    '현재는 출시 준비 중이에요. Chrome 웹 스토어에 공개되면 이곳에서 설치할 수 있어요.',
+    <>
+      PC에서 <a href={storeUrl}>Chrome 웹 스토어의 모종 페이지</a>를 열고 ‘Chrome에 추가’를 눌러
+      주세요.
+    </>,
   ],
-];
+] as const;
 function Brand() {
   return (
     <a className={s.brand} href="#home">
@@ -40,10 +55,7 @@ function Header() {
         <a href="#demo">사용 방법</a>
         <a href="#faq">자주 묻는 질문</a>
       </nav>
-      <a className={s.chrome} href="#release">
-        <span />
-        Chrome 출시 안내
-      </a>
+      <InstallButton />
     </header>
   );
 }
@@ -74,7 +86,7 @@ function Hero() {
           서로의 답변을 이어가며 함께 이야기해요.
         </p>
         <a href="#demo" className={s.cta}>
-          모종 체험하기 <span>↓</span>
+          모종 체험하기
         </a>
       </div>
       <div className={s.cast}>
@@ -114,9 +126,9 @@ function App() {
       </main>
       <footer id="release">
         <Brand />
-        <h2>Chrome에서 곧 만나요!</h2>
-        <p>모종은 Chrome 웹 스토어 출시를 준비하고 있어요.</p>
-        <a href="#home">맨 위로 ↑</a>
+        <h2>내 화단에 AI를 초대해 볼까요?</h2>
+        <p>Chrome에 모종을 추가하고 첫 대화를 시작해 보세요.</p>
+        <InstallButton />
       </footer>
     </>
   );
