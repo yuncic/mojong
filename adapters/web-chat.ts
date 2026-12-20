@@ -18,11 +18,11 @@ export function observeWebChat(emit: (event: TabReply) => void) {
   const site = siteFor(location.hostname);
   const conversation = trackConversation(site);
   const model = site.model;
-  let blocked = false;
   let cancellation: ReturnType<typeof waitForCancellation> | undefined;
   let active: Job | undefined;
   function reason(editor?: HTMLElement) {
-    if (blocked) return '새 채팅 필요';
+    if (cancellation) return '중단 확인 중';
+    if (stopButton()) return '응답 진행 중';
     return conversation.reason(editor);
   }
   let prior: string | undefined;
@@ -39,7 +39,6 @@ export function observeWebChat(emit: (event: TabReply) => void) {
     prior = undefined;
     if (job.phase === 'filling' || job.phase === 'ready') {
       const editor = visible(site.editor);
-      blocked = false;
       if (editor && readEditor(site, editor).trim() === job.prompt.trim()) fill(editor, '');
       inspect();
       return;
@@ -57,7 +56,6 @@ export function observeWebChat(emit: (event: TabReply) => void) {
         cancellation = undefined;
         if (turn) {
           conversation.rememberInterruption(turn.question, turn.response);
-          blocked = false;
         }
         inspect();
       },
@@ -93,7 +91,6 @@ export function observeWebChat(emit: (event: TabReply) => void) {
     if (!draft) return;
     if (draft !== normalize(job.prompt)) {
       active = undefined;
-      blocked = false;
       emit({ type: 'failed', id: job.id });
       inspect();
       return;
@@ -108,8 +105,8 @@ export function observeWebChat(emit: (event: TabReply) => void) {
     const text = response.innerText.trim();
     if (!text) return;
     if (text.length > 3500) {
-      active = undefined;
       emit({ type: 'failed', id: job.id });
+      cancel(job);
       return;
     }
     if (text !== job.text) {
@@ -134,7 +131,6 @@ export function observeWebChat(emit: (event: TabReply) => void) {
     resetSettle();
     active = undefined;
     conversation.remember(response);
-    blocked = false;
     emit({ type: 'done', id: job.id });
     inspect();
   }
@@ -178,7 +174,6 @@ export function observeWebChat(emit: (event: TabReply) => void) {
         return;
       }
 
-      blocked = true;
       active = { ...event, rows: site.captureRows?.(), phase: 'filling', text: '' };
       fill(editor, event.prompt);
       // Let the page process input and render its send control before clicking.

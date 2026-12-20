@@ -9,39 +9,45 @@ export function waitForCancellation(
   finish: (turn?: Match) => void,
 ) {
   let stoppedQuestion: HTMLElement | undefined;
-  let stoppedAt: string | undefined;
   let stable: ReturnType<typeof setTimeout> | undefined;
   let lastText: string | undefined;
-  const deadline = setTimeout(() => finish(), 30_000);
+  function sameTurn() {
+    const turn = match();
+    if (stoppedQuestion && stoppedQuestion !== turn?.question) return;
+    return turn;
+  }
+
+  const deadline = setTimeout(() => finish(sameTurn()), 30_000);
 
   function inspect() {
     const turn = match();
+    // A second identical prompt can appear at the same URL before the timer fires.
+    if (stoppedQuestion && turn && stoppedQuestion !== turn.question) {
+      finish();
+      return;
+    }
     const stop = stopButton();
     if (stop || !turn || (site.streamingSelector && visible(site.streamingSelector))) {
       clearTimeout(stable);
       stable = undefined;
       if (turn && stop && !stoppedQuestion && !stop.matches(':disabled,[aria-disabled=true]')) {
         stoppedQuestion = turn.question;
-        stoppedAt = location.pathname;
         stop.click();
       }
       return;
     }
-    if (stoppedQuestion && stoppedQuestion !== turn.question && stoppedAt !== location.pathname)
-      return;
     if (!stoppedQuestion && !(turn.response && site.hasCompleted(turn.response))) return;
     const text = turn.response?.innerText;
     if (stable && text === lastText) return;
     clearTimeout(stable);
     lastText = text;
     stable = setTimeout(() => {
-      const current = match();
+      const current = sameTurn();
       if (
         current &&
         current.response?.innerText === text &&
         !stopButton() &&
-        !(site.streamingSelector && visible(site.streamingSelector)) &&
-        (!stoppedAt || stoppedAt === location.pathname || stoppedQuestion === current.question)
+        !(site.streamingSelector && visible(site.streamingSelector))
       ) {
         finish(current);
       }
