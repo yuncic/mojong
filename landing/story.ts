@@ -34,13 +34,13 @@ export function guideFor(step: number, next?: Friend) {
       ? {
           title: '한 번에 물어봐요',
           description: '네 명이 모였어요. 채팅방에 질문을 하나 던져 볼까요?',
-          button: '질문 보내기 ↑',
+          button: '질문 보내기',
           draft: line.text,
         }
       : {
           title: '잠깐, 나도 한마디!',
           description: '비 예보가 생겼어요. 대화 중간에 장소와 예산을 알려주면 어떻게 달라질까요?',
-          button: '끼어들기 ↑',
+          button: '끼어들기',
           draft: line.text,
         };
   }
@@ -57,6 +57,6 @@ export function guideFor(step: number, next?: Friend) {
     description: joined
       ? '비가 와도 괜찮은 장소를 찾고, 만 원 안에서 할 수 있는 활동을 함께 골라요.'
       : '한 AI의 제안에 다른 AI가 의견을 보태거나 다른 방법을 제안해요.',
-    button: '다음 답변 보기 ↓',
+    button: '다음 답변 보기',
   };
 }

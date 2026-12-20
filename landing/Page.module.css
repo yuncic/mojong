@@ -113,8 +113,16 @@ footer a:hover {
   box-shadow: 0 3px 0 #19442e12;
   font-size: 15px;
 }
+.preview {
+  font-weight: 700;
+  color: var(--green);
+  padding: 10px 0;
+  border-bottom: 2px solid currentColor;
+}
+.cta span,
 .chrome span {
   width: 20px;
+  box-shadow: 0 0 0 2px white;
   aspect-ratio: 1;
   border-radius: 50%;
   background:
@@ -157,10 +165,14 @@ em svg {
   color: white;
   padding: 15px 32px;
   font-size: 19px;
-  gap: 16px;
 }
-.cta span {
-  font: 24px Arial;
+.faq a {
+  color: var(--green);
+  text-decoration: underline;
+}
+footer .chrome {
+  width: fit-content;
+  margin: auto;
 }
 .cta:hover,
 .chrome:hover {
