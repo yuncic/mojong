@@ -166,7 +166,23 @@ try {
   assert.deepEqual(await counts(), [0, 0, 0]);
   assert.equal(await input.inputValue(), '무슨 색이야?');
   assert.equal(await preview.count(), 1);
+  // Claude mounts the uploader beside the form. A different uploader comes first.
+  await tabs[2].evaluate(() => {
+    const form = document.querySelector('form');
+    const upload = form.querySelector('input[type=file]');
+    const container = document.createElement('div');
+    container.innerHTML = '<div data-testid="notice-region-slot-shift"><span></span></div>';
+    form.before(container);
+    container.append(form);
+    container.querySelector('span').append(upload);
+    const unrelated = upload.cloneNode();
+    unrelated.hidden = true;
+    unrelated.id = 'unrelated';
+    container.before(unrelated);
+  });
   await confirm(true);
+  await panel.waitForTimeout(900);
+  assert.equal(await tabs[2].locator('#unrelated').evaluate((el) => el.files.length), 0);
   for (const tab of tabs) {
     await tab.waitForFunction(() => received.length === 1);
     assert.deepEqual(await tab.evaluate(() => received), [['image/png', size]]);
@@ -217,6 +233,31 @@ try {
   await full.waitForTimeout(900);
   assert.deepEqual(await tabs[1].evaluate(() => questions), []);
   console.log('PASS full page mention isolation and cancellation without a text-only send');
+
+  await tabs[2].evaluate(() => {
+    const upload = document.querySelector('input[type=file]');
+    upload.after(upload.cloneNode());
+  });
+  await fullInput.fill('@Claude 중복 첨부 방지');
+  await fullInput.drop({ files: screenshot });
+  await full.locator('img[alt="첨부 이미지 미리보기"]').waitFor();
+  await fullInput.press('Enter');
+  await full
+    .getByText(/이미지 첨부 실패/)
+    .first()
+    .waitFor();
+  assert.deepEqual(await tabs[2].evaluate(() => questions), []);
+  assert.deepEqual(
+    await tabs[2]
+      .locator('input[type=file]')
+      .evaluateAll((inputs) => inputs.map((el) => el.files.length)),
+    [0, 0],
+  );
+  await tabs[2]
+    .locator('input[type=file]')
+    .last()
+    .evaluate((el) => el.remove());
+  console.log('PASS Claude ignores unrelated inputs and rejects ambiguous uploads');
 
   // Simulate the attachment cards that appear before a thumbnail is painted.
   for (const tab of tabs.slice(1)) {

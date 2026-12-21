@@ -53,6 +53,31 @@ export function hasAttachment(site: Site, editor: HTMLElement) {
   );
 }
 
+function claudeUploadInput(editor: HTMLElement) {
+  const form = editor.closest('form');
+  const scope = form ?? editor.closest(composers.claude);
+  if (!scope) return;
+
+  const selector = 'input[type=file][data-testid="file-upload"]';
+  const candidates = Array.from(scope.querySelectorAll<HTMLInputElement>(selector)).filter(
+    (input) => input.form === form,
+  );
+  // Claude's new and existing chats mount the uploader beside the form.
+  const parent = form?.parentElement;
+  if (parent && parent.querySelectorAll(':scope > form').length === 1) {
+    const siblings = parent.querySelectorAll<HTMLInputElement>(
+      `:scope > [data-testid="notice-region-slot-shift"] ${selector}`,
+    );
+    for (const input of siblings) {
+      if (input.form === form || (!input.closest('form') && !input.hasAttribute('form'))) {
+        candidates.push(input);
+      }
+    }
+  }
+  if (candidates.length > 1) throw new Error('첨부 입력창을 구분할 수 없어요.');
+  return candidates[0];
+}
+
 export function pasteImage(site: Site, editor: HTMLElement, image: ImageAttachment) {
   const bytes = Uint8Array.from(atob(image.base64), (char) => char.charCodeAt(0));
   const extension = image.type.split('/')[1];
@@ -62,9 +87,7 @@ export function pasteImage(site: Site, editor: HTMLElement, image: ImageAttachme
   const transfer = new DataTransfer();
   transfer.items.add(file);
   if (site.model === 'claude') {
-    const input = document.querySelector<HTMLInputElement>(
-      'input[type=file][data-testid="file-upload"]',
-    );
+    const input = claudeUploadInput(editor);
     if (input) {
       if (input.disabled || input.files?.length) throw new Error('첨부 입력창을 사용할 수 없어요.');
       input.files = transfer.files;
