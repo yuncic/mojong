@@ -10,7 +10,7 @@ const controls = vi.hoisted(() => {
   });
   const browser = {
     tabs: {
-      get: async () => ({ active: false, windowId: 10 }),
+      get: async (id: number) => ({ active: active === id, windowId: 10 }),
       update,
       onActivated: {
         addListener: changes.add.bind(changes),
@@ -74,6 +74,35 @@ test('별도 조작이 없으면 Claude를 표시한 뒤 원래 탭으로 돌아
   await vi.runAllTimersAsync();
   await pending;
   expect(controls.update.mock.calls.map(([id]) => id)).toEqual([2, 1]);
+});
+
+test('전환 요청이 지연된 사이 사용자가 Claude를 직접 선택하면 그대로 둔다', async () => {
+  vi.useFakeTimers();
+  let finishUpdate: () => void = () => {};
+  controls.update.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finishUpdate = resolve;
+      }),
+  );
+  const pending = revealStalledTab(1, 2, createAttempt, () => true);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(controls.update).toHaveBeenCalledTimes(1);
+  await controls.update(2);
+  finishUpdate();
+  await vi.runAllTimersAsync();
+  await pending;
+  expect(controls.update.mock.calls.map(([id]) => id)).toEqual([2, 2]);
+});
+
+test('Claude 활성화 이벤트가 다시 오면 자동 복귀하지 않는다', async () => {
+  vi.useFakeTimers();
+  const pending = revealStalledTab(1, 2, createAttempt, () => true);
+  await vi.advanceTimersByTimeAsync(100);
+  await controls.update(2);
+  await vi.runAllTimersAsync();
+  await pending;
+  expect(controls.update.mock.calls.map(([id]) => id)).toEqual([2, 2]);
 });
 
 test('Claude 전환에 실패하면 예약을 해제하고 다음 요청에서 다시 시도한다', async () => {

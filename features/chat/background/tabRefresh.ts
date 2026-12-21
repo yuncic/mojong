@@ -1,3 +1,22 @@
+async function checkActive(tabId: number) {
+  try {
+    return (await browser.tabs.get(tabId)).active;
+  } catch {
+    // A missing observation is not evidence that we should restore focus.
+    return undefined;
+  }
+}
+
+async function activateAndCheckTransition(tabId: number) {
+  // Queue both reads alongside the update. Waiting for the update first would
+  // also count a later manual selection as our own activation.
+  const before = checkActive(tabId);
+  const activation = browser.tabs.update(tabId, { active: true });
+  const after = checkActive(tabId);
+  const [wasActive, isActive] = await Promise.all([before, after, activation]);
+  return wasActive === false && isActive === true;
+}
+
 // Only the focused room can request this, and it can only reveal its own stalled turn.
 export async function revealStalledTab(
   roomId: number,
@@ -9,8 +28,11 @@ export async function revealStalledTab(
   if (target.active || target.discarded || targetId === roomId) return;
   const windowId = target.windowId;
   let interrupted = false;
+  let expectingActivation = false;
   function trackTab(event: { windowId: number; tabId: number }) {
-    if (event.windowId === windowId && event.tabId !== targetId) interrupted = true;
+    if (event.windowId !== windowId) return;
+    if (!expectingActivation || event.tabId !== targetId) interrupted = true;
+    expectingActivation = false;
   }
   function trackWindow(id: number) {
     if (id !== windowId) interrupted = true;
@@ -23,13 +45,16 @@ export async function revealStalledTab(
     if (!window.focused || current?.id !== roomId || interrupted || !isRoom()) return;
     const attempt = claim();
     if (!attempt) return;
+    let transitioned: boolean;
     try {
-      await browser.tabs.update(targetId, { active: true });
+      expectingActivation = true;
+      transitioned = await activateAndCheckTransition(targetId);
     } catch (error) {
       attempt.release();
       throw error;
     }
     attempt.confirm();
+    if (interrupted || expectingActivation || !transitioned) return;
     await new Promise((resolve) => setTimeout(resolve, 1200));
     const after = await browser.windows.get(windowId, { populate: true });
     const original = after.tabs?.find((tab) => tab.id === roomId);
