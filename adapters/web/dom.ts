@@ -7,7 +7,10 @@ export type Site = {
   readEditor?: (editor: HTMLElement) => string;
   responseKey?: (response: HTMLElement) => string | null;
   hasCompleted: (response: HTMLElement) => boolean;
+  hiddenCompletionDelay?: (response: HTMLElement, hasStop: boolean) => number | undefined;
+  readResponse?: (response: HTMLElement) => string;
   acceptsPartialQuestion?: boolean;
+
   settleDelay?: number;
 };
 

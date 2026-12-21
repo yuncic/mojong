@@ -1,3 +1,4 @@
+import { revealStalledTab } from '@/features/chat/background/tabRefresh';
 import { createHistoryWriter, readHistory } from '@/features/chat/background/history';
 import type { Browser } from 'wxt/browser';
 import { createSession, type ChatTab } from '@/features/chat/background/session';
@@ -74,6 +75,19 @@ export default defineBackground(() => {
       const event = parsed.data;
       if (event.type === 'ping') {
         port.postMessage(latest);
+        return;
+      }
+      if (event.type === 'revealStalledTab') {
+        const targetId = session.refreshTarget(event.id);
+        if (targetId === undefined || latest?.stalledTurnId !== event.id) return;
+        const senderId = port.sender?.tab?.id;
+        if (senderId !== undefined && senderId !== event.roomId) return;
+        void revealStalledTab(
+          event.roomId,
+          targetId,
+          () => session.claimRefresh(event.id, targetId),
+          () => panels.has(port),
+        ).catch(() => session.notify('지연된 AI 탭을 직접 확인해 주세요.'));
         return;
       }
       if (event.type === 'openTab') {

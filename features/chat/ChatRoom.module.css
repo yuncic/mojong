@@ -426,3 +426,22 @@ body {
 .composer {
   position: relative;
 }
+
+.tabHint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: var(--mist);
+  font-size: 13px;
+}
+.tabHint span {
+  flex: 1 1 240px;
+}
+.panel .tabHint button {
+  color: var(--leaf);
+  padding: 5px 9px;
+  font-weight: 600;
+}

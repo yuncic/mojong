@@ -25,10 +25,14 @@ export type ChatTab = {
   send: (message: TabRequest) => void;
 };
 
-type ChatCommand = Exclude<RoomCommand, { type: 'ping' | 'openTab' }>;
+type ChatCommand = Exclude<RoomCommand, { type: 'ping' | 'openTab' | 'revealStalledTab' }>;
 type Peer = NonNullable<Room['peers'][string]>;
 type Job = {
   turn: Turn;
+  delayed?: boolean;
+  revealed?: boolean;
+
+  canReveal?: boolean;
   connection: ChatTab;
   row: Room['rows'][number];
   timer: ReturnType<typeof setTimeout>;
@@ -40,7 +44,6 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
   const state: Room = { peers: {}, rows: [], busy: false, active: [], notice: '' };
   let debate: (Debate & { connections: Map<Member, ChatTab>; waiting?: Member }) | undefined;
   let lastAnswer = '';
-
   function restore(history: History) {
     state.rows = history.rows;
     state.latest = history.latest;
@@ -69,8 +72,30 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     );
   }
 
+  function stalledJob() {
+    for (const [member, job] of jobs) {
+      if (!job.delayed || job.revealed || !job.connection.waitsForStop) continue;
+      if (member === 'C' && job.canReveal) return job;
+    }
+  }
+
+  function refreshTarget(id: string) {
+    const job = stalledJob();
+    if (job?.turn.id === id) return job.connection.id;
+  }
+
+  function claimRefresh(id: string, tabId: number) {
+    const job = stalledJob();
+    if (!job || job.turn.id !== id || job.connection.id !== tabId) return false;
+    job.revealed = true;
+    render();
+    return true;
+  }
+
   function render() {
+    state.stalledTurnId = stalledJob()?.turn.id;
     state.active = [...jobs.keys()];
+    state.delayedTabs = state.active.filter((member) => jobs.get(member)?.delayed);
     state.busy = jobs.size > 0 || Boolean(debate);
     state.peers = {};
     for (const member of members) {
@@ -193,6 +218,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     const tab = tabs.get(connection);
     if (!tab) return;
     tabs.delete(connection);
+
     if (jobs.get(tab.member)?.connection === connection) stop(tab.member, '탭 연결 끊김');
     render();
   }
@@ -210,9 +236,14 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     }
     if (!job || job.connection !== connection || !accept(job.turn, member, event.id)) return;
     const { turn, row } = job;
+    if (event.type === 'tabDelay') {
+      job.delayed = event.delayed;
+      job.canReveal = event.canReveal;
+      render();
+      return;
+    }
     if (event.type === 'waiting') {
-      if (!turn.answer)
-        row.text = '전송 확인 중이에요. 탭에 질문이 남아 있다면 직접 보내도 답변을 기다릴게요.';
+      if (!turn.answer) row.text = '전송 확인 중이에요.';
       render();
       return;
     }
@@ -332,5 +363,18 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     render();
   }
 
-  return { restore, connect, disconnect, receive, dispatch, stopAll, select, render, notify };
+  return {
+    refreshTarget,
+    claimRefresh,
+
+    restore,
+    connect,
+    disconnect,
+    receive,
+    dispatch,
+    stopAll,
+    select,
+    render,
+    notify,
+  };
 }
