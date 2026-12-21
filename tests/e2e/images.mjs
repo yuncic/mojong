@@ -56,7 +56,28 @@ async function createTab([url, editor]) {
         if(window.ignorePaste)return;
         const img=new Image();
         img.src=URL.createObjectURL(file);
-        form.append(img);
+        // The paste failed. An unrelated icon appeared while the upload was pending.
+        const icon=new Image();
+        icon.src=document.createElement('canvas').toDataURL();
+        form.append(icon);
+        window.finishAttachment=()=>{
+          icon.remove();
+          if(input){
+            const card=document.createElement('div');
+            card.dataset.testid='file-thumbnail';
+            img.alt=file.name;
+            card.append(img);
+            form.append(card);
+          }else if(form.querySelector('.ql-editor')){
+            const card=document.createElement('uploader-file-preview');
+            card.innerHTML='<gem-media-attachment></gem-media-attachment>';
+            card.append(img);
+            form.append(card);
+          }else{
+            img.alt=file.name.split('.')[0]+'.webp';
+            form.append(img);
+          }
+        };
         form.setAttribute('aria-busy','true');
       };
       form.onsubmit=event=>{
@@ -155,6 +176,16 @@ try {
     assert.deepEqual(await tab.evaluate(() => questions), []);
     await tab.locator('form').evaluate((el) => el.setAttribute('aria-busy', 'false'));
   }
+  await panel.waitForTimeout(2200);
+  for (const tab of tabs) {
+    assert.deepEqual(await tab.evaluate(() => questions), [], tab.url());
+    assert.equal(
+      await tab.locator('form > :first-child').evaluate((el) => el.value ?? el.innerText),
+      '',
+    );
+    await tab.evaluate(() => window.finishAttachment());
+  }
+  console.log('PASS unrelated preview cannot release the question on any service');
   for (const tab of tabs) {
     await tab.waitForFunction(() => questions.length > 0);
     assert.deepEqual(await tab.evaluate(() => questions), [['무슨 색이야?', 'false']]);

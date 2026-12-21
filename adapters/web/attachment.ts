@@ -83,6 +83,22 @@ export function pasteImage(site: Site, editor: HTMLElement, image: ImageAttachme
   return file.name;
 }
 
+// Only use the generated filename, never a generic image or an unrelated label.
+function identifiesFile(element: Element, fileName: string) {
+  const labels = ['alt', 'title', 'aria-label'];
+  return labels.some((key) => element.getAttribute(key)?.includes(fileName));
+}
+
+function cardIdentifiesFile(card: Element, fileName: string) {
+  return (
+    identifiesFile(card, fileName) ||
+    Array.from(card.querySelectorAll('[aria-label], [title], [alt]')).some((element) =>
+      identifiesFile(element, fileName),
+    ) ||
+    card.textContent?.includes(fileName)
+  );
+}
+
 // Background tabs may mount the attachment card long before painting its thumbnail.
 export function attachedPreview(site: Site, editor: HTMLElement, fileName: string) {
   const root = composer(site, editor);
@@ -94,23 +110,25 @@ export function attachedPreview(site: Site, editor: HTMLElement, fileName: strin
   )
     return;
   const images = root.querySelectorAll<HTMLImageElement>(previews);
-  if (site.model !== 'chatgpt') {
-    const entries = root.querySelectorAll(cards[site.model]);
-    const card = entries[0];
-    if (card) {
-      if (entries.length !== 1 || images.length > 1 || (images[0] && !card.contains(images[0])))
-        return;
-      if (site.model === 'claude' && !card.querySelector(`[aria-label*="${fileName}"]`)) return;
-      if (site.model === 'gemini' && !card.querySelector('gem-media-attachment')) return;
-      // Claude can keep complete=false even after decoding the image dimensions.
-      const image = images[0];
-      if (image?.complete && image.naturalWidth) return card;
-      if (!document.hidden || !sendButton(editor)) return;
-      if (image && !image.naturalWidth) return;
-      return card;
-    }
-  }
   const image = images[0];
-  if (images.length !== 1 || !image?.complete || !image.naturalWidth) return;
-  return image;
+  if (images.length > 1) return;
+
+  if (site.model === 'chatgpt') {
+    // ChatGPT may convert PNG to WebP after upload, retaining the generated UUID.
+    const uploadId = fileName.split('.')[0]!;
+    if (!image?.complete || !image.naturalWidth || !identifiesFile(image, uploadId)) return;
+    return image;
+  }
+
+  const entries = root.querySelectorAll(cards[site.model]);
+  const card = entries[0];
+  if (!card || entries.length !== 1 || (image && !card.contains(image))) return;
+  if (site.model === 'claude' && !cardIdentifiesFile(card, fileName)) return;
+  if (site.model === 'gemini' && !card.querySelector('gem-media-attachment')) return;
+
+  // Claude can keep complete=false even after decoding the image dimensions.
+  if (image?.complete && image.naturalWidth) return card;
+  if (!document.hidden || !sendButton(editor)) return;
+  if (image && !image.naturalWidth) return;
+  return card;
 }
