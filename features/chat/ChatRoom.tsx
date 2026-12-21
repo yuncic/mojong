@@ -1,3 +1,4 @@
+import type { Member } from '@/shared/protocol';
 import { useRef } from 'react';
 import { useRoom } from './useRoom';
 import { createRoster } from './roster';
@@ -10,6 +11,7 @@ import styles from './ChatRoom.module.css';
 export default function ChatRoom({ fullPage = false }: { fullPage?: boolean }) {
   const { state, phase, send } = useRoom();
   const online = phase === 'online';
+  const openTab = (member: Member) => send({ type: 'openTab', member });
   const roster = createRoster(state);
   const pinnedRef = useRef(true);
   const composer = useComposer(state, roster, send, () => {
@@ -25,11 +27,21 @@ export default function ChatRoom({ fullPage = false }: { fullPage?: boolean }) {
         fullPage={fullPage}
         discussing={Boolean(state.discussion)}
         selected={composer.plan.draft.selected}
-        openTab={online ? (member) => send({ type: 'openTab', member }) : undefined}
+        openTab={online ? openTab : undefined}
       />
       <MessageLog rows={state.rows} busy={state.busy} pinnedRef={pinnedRef}>
         <Welcome fullPage={fullPage} online={online} roster={roster} choose={composer.compose} />
       </MessageLog>
+      {online && state.delayedTabs && state.delayedTabs.length > 0 && (
+        <aside className={styles.tabHint} role="status">
+          <span>답변 확인이 늦어지고 있어요. 해당 탭을 잠시 열어 보세요.</span>
+          {state.delayedTabs.map((member) => (
+            <button key={member} type="button" onClick={() => openTab(member)}>
+              {roster.names[member]} 탭 열기
+            </button>
+          ))}
+        </aside>
+      )}
       <RoomStatus phase={phase} fullPage={fullPage} room={state} />
       <ChatComposer
         room={state}

@@ -36,20 +36,9 @@ try {
       '<div contenteditable="true" data-testid="chat-input"></div>',
       'Claude',
     ],
-    [
-      'https://muse.ai/',
-      `<div data-hatch-composer-root></div>
-<script>
-function mount(){
- if(document.visibilityState==='visible')setTimeout(()=>{document.querySelector('[data-hatch-composer-root]').innerHTML='<textarea></textarea>'},200);
-}
-document.addEventListener('visibilitychange',mount);
-mount();
-</script>`,
-      'Muse',
-    ],
+    ['https://chatgpt.com/', '<textarea id="prompt-textarea"></textarea>', 'ChatGPT'],
   ];
-  assert.equal(await full.getByText(/피클/).count(), 0);
+  assert.equal(await full.getByText(/피클|Muse/).count(), 0);
   const tabs = [];
   await ctx.route('**/*', (r) => r.abort());
   for (const [url, body, name] of fixtures) {
@@ -81,6 +70,27 @@ mount();
   for (const tab of tabs) await tab.close();
   await garden.getByRole('button', { name: 'Claude 탭 열기' }).waitFor({ timeout: 4000 });
   console.log('PASS garden join, mention, disconnect and shared panel');
+
+  for (const [url, , name] of fixtures) {
+    if (name === 'Claude') continue;
+    const page = await ctx.newPage();
+    await page.goto(url);
+    const editor = page.locator('textarea, .ql-editor');
+    await editor.fill('내 초안');
+    const blocked = full.getByRole('button', { name: '@' + name + ' 작성 중인 메시지 있음' });
+    await blocked.waitFor({ timeout: 4000 });
+    await full.bringToFront();
+    assert.equal(await editor.evaluate((node) => node.value ?? node.innerText), '내 초안');
+    await editor.evaluate((node) => {
+      if (node instanceof HTMLTextAreaElement) node.value = '';
+      else node.replaceChildren();
+    });
+    await full
+      .getByRole('button', { name: '@' + name + ' 중계 연결됨' })
+      .waitFor({ timeout: 4000 });
+    await page.close();
+  }
+  console.log('PASS draft protection and silent editor clear');
   for (const manual of [false, true]) {
     const page = await ctx.newPage();
     await page.route('**/*', (route) =>

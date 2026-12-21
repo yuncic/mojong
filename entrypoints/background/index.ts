@@ -1,3 +1,4 @@
+import { revealStalledTab } from '@/features/chat/background/tabRefresh';
 import { createHistoryWriter, readHistory } from '@/features/chat/background/history';
 import type { Browser } from 'wxt/browser';
 import { createSession, type ChatTab } from '@/features/chat/background/session';
@@ -52,7 +53,7 @@ export default defineBackground(() => {
       const parsed = reply.safeParse(raw);
       if (!parsed.success) return;
       const event = parsed.data;
-      if (event.type === 'status') launcher.status(member, connection.id, event.ready, event.error);
+      if (event.type === 'status') launcher.status(member, connection.id);
       session.receive(connection, event);
     });
   }
@@ -76,11 +77,24 @@ export default defineBackground(() => {
         port.postMessage(latest);
         return;
       }
+      if (event.type === 'revealStalledTab') {
+        const targetId = session.refreshTarget(event.id);
+        if (targetId === undefined || latest?.stalledTurnId !== event.id) return;
+        const senderId = port.sender?.tab?.id;
+        if (senderId !== undefined && senderId !== event.roomId) return;
+        void revealStalledTab(
+          event.roomId,
+          targetId,
+          () => session.claimRefresh(event.id, targetId),
+          () => panels.has(port),
+        ).catch(() => session.notify('지연된 AI 탭을 직접 확인해 주세요.'));
+        return;
+      }
       if (event.type === 'openTab') {
         if (import.meta.env.MODE !== 'guest') return;
         const existing = session.select(event.member)?.id;
         const source = port.sender?.tab;
-        void launcher.open(event.member, existing, source?.windowId, source?.id).catch(() => {
+        void launcher.open(event.member, existing, source?.windowId).catch(() => {
           session.notify('AI 탭을 열지 못했어요. 다시 시도해 주세요.');
         });
         return;

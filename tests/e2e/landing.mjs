@@ -1,6 +1,8 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-const browser = await chromium.launch({ channel: 'chrome' });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_BIN || chromium.executablePath(),
+});
 try {
   for (const [width, height] of [
     [1366, 768],
@@ -11,14 +13,15 @@ try {
       viewport: { width, height },
       reducedMotion: width === 390 ? 'reduce' : 'no-preference',
     });
-    page.setDefaultTimeout(2200);
+    page.setDefaultTimeout(5000);
     page.on('pageerror', (error) => console.error(error));
     await page.goto('http://localhost:5173/');
     await page.locator('h1').waitFor();
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     await page.screenshot({ path: `/private/tmp/hero-${width}.png` });
-    await page.getByRole('link', { name: '모종 체험하기' }).click();
+    assert.doesNotMatch(await page.locator('body').innerText(), /Muse/);
+    await page.locator('#home a[href="#demo"]').last().click();
     const demo = page.locator('#demo');
     await page.waitForFunction(
       () => Math.abs(document.querySelector('#demo').getBoundingClientRect().top) < 1,
@@ -32,7 +35,7 @@ try {
       .first()
       .evaluate((svg) => Promise.all(svg.getAnimations().map((animation) => animation.finished)));
     await page.screenshot({ path: `/private/tmp/room-${width}.png` });
-    for (const name of ['Muse', 'Gemini', 'ChatGPT'])
+    for (const name of ['Gemini', 'ChatGPT'])
       await demo.getByRole('button', { name: `${name} 추가` }).click();
     await demo.getByRole('button', { name: '예시 질문 보내기' }).click();
     const next = demo.getByText('다음 답변 보기', { exact: false });
@@ -49,14 +52,14 @@ try {
     await demo.getByText(/처음부터/).click();
     await demo.getByText('0명 참여 중').waitFor();
     const bounds = await demo.boundingBox();
-    for (const count of [1, 2, 3, 4, 2, 0]) {
+    const top = bounds.y + (await page.evaluate(() => window.scrollY));
+    for (const count of [1, 2, 3, 2, 0]) {
       await page.evaluate(
         (y) => window.scrollTo({ top: y, behavior: 'instant' }),
-        ((bounds.height - height) * count) / 15 +
-          (await page.locator('#home').evaluate((el) => el.offsetHeight)),
+        ((bounds.height - height) * count) / 14 + top,
       );
       await demo.getByText(`${count}명 참여 중`).waitFor();
-      assert.equal(await demo.locator('button[aria-label$=" 추가"]').count(), 4 - count);
+      assert.equal(await demo.locator('button[aria-label$=" 추가"]').count(), 3 - count);
     }
     console.log(width, 'passed');
     await page.close();

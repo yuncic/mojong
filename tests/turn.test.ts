@@ -30,7 +30,7 @@ test('웹 탭은 지정한 서비스 주소에서만 연결한다', () => {
   expect(identify('https://gemini.google.com/app?hl=ko&source=test#input')).toBe('B');
   expect(identify('https://gemini.google.com/app#input')).toBe('B');
   expect(identify('https://claude.ai/new')).toBe('C');
-  expect(identify('https://muse.ai/')).toBe('D');
+  expect(identify('https://muse.ai/')).toBeUndefined();
   expect(identify('https://www.pickle.com/')).toBeUndefined();
   for (const url of [
     'https://claude.ai/chat/123',
@@ -48,9 +48,9 @@ test('웹 탭은 지정한 서비스 주소에서만 연결한다', () => {
     expect(identify(url)).toBeUndefined();
 });
 
-test('동시 멘션은 두 대상과 질문을 나누고 중복 대상을 거부한다', () => {
-  expect(parseMessage('@A @B @C @D hello')?.targets).toEqual(['A', 'B', 'C', 'D']);
-  expect(parseMessage('@A @B @C @D @E hello')).toBeUndefined();
+test('동시 멘션은 세 대상과 질문을 나누고 중복 대상을 거부한다', () => {
+  expect(parseMessage('@A @B @C hello')?.targets).toEqual(['A', 'B', 'C']);
+  expect(parseMessage('@A @B @C @D hello')).toBeUndefined();
   expect(parseMessage('@E hello')).toBeUndefined();
   expect(command.safeParse({ type: 'openTab', member: 'E' }).success).toBe(false);
   expect(parseMessage('@D @C @D hello')).toBeUndefined();

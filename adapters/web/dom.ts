@@ -1,5 +1,5 @@
 export type Site = {
-  model: 'chatgpt' | 'gemini' | 'claude' | 'muse';
+  model: 'chatgpt' | 'gemini' | 'claude';
   editor: string;
   question: string;
   response: string;
@@ -7,15 +7,12 @@ export type Site = {
   readEditor?: (editor: HTMLElement) => string;
   responseKey?: (response: HTMLElement) => string | null;
   hasCompleted: (response: HTMLElement) => boolean;
+  hiddenCompletionDelay?: (response: HTMLElement, hasStop: boolean) => number | undefined;
+  // A parser returning undefined needs more DOM updates before we can publish the response.
+  readResponse?: (response: HTMLElement) => string | undefined;
   acceptsPartialQuestion?: boolean;
-  streamingSelector?: string;
-  settleDelay?: number;
-  captureRows?: () => RowFilter;
-};
 
-export type RowFilter = {
-  isNewQuestion: (question: HTMLElement) => boolean;
-  isNewResponse: (response: HTMLElement, question: HTMLElement) => boolean;
+  settleDelay?: number;
 };
 
 export function visible(selector: string) {

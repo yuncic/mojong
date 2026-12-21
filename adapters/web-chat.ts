@@ -1,17 +1,21 @@
+import { watchHiddenTurn } from './web/hiddenTurn';
 import { fill, sendButton } from './composer';
-import type { TabReply, TabRequest } from '@/shared/protocol';
+import { composerPending, type TabReply, type TabRequest } from '@/shared/protocol';
 
 import { siteFor } from './web/sites';
-import { normalize, readEditor, stopButton, visible, type RowFilter } from './web/dom';
+import { normalize, readEditor, stopButton, visible } from './web/dom';
 import { waitForCancellation } from './web/cancellation';
-import { trackConversation } from './web/conversation';
+import { draftWarning, trackConversation } from './web/conversation';
 
 type Job = {
   id: string;
   prompt: string;
   phase: 'filling' | 'ready' | 'clicked' | 'posted';
   text: string;
-  rows?: RowFilter;
+
+  sawStop?: boolean;
+  awaitingPaint?: boolean;
+  hint?: ReturnType<typeof watchHiddenTurn>;
 };
 
 export function observeWebChat(
@@ -23,21 +27,44 @@ export function observeWebChat(
   const model = site.model;
   let cancellation: ReturnType<typeof waitForCancellation> | undefined;
   let active: Job | undefined;
+  let waitingForComposer = false;
   function reason(editor?: HTMLElement) {
     if (cancellation) return '중단 확인 중';
-    if (stopButton()) return '응답 진행 중';
+    if (stopButton()) return waitingForComposer ? composerPending : '응답 진행 중';
+    waitingForComposer = false;
     return conversation.reason(editor);
   }
   let prior: string | undefined;
+  let draftTimer: ReturnType<typeof setTimeout> | undefined;
+  function clearDraftCheck() {
+    clearTimeout(draftTimer);
+    draftTimer = undefined;
+  }
+
+  function checkSilentClear(editor: HTMLElement | undefined, error: string) {
+    // A site can clear textarea.value without an input event or DOM mutation.
+    if (!(editor instanceof HTMLTextAreaElement) || error !== draftWarning) {
+      clearDraftCheck();
+      return;
+    }
+    if (draftTimer !== undefined) return;
+    draftTimer = setTimeout(() => {
+      draftTimer = undefined;
+      if (!editor.isConnected || !editor.value.trim()) inspect();
+      else checkSilentClear(editor, error);
+    }, 1000);
+  }
+
   let settle: ReturnType<typeof setTimeout> | undefined;
-  let stableText: string | undefined;
+  let candidate: { response: HTMLElement; delay: number } | undefined;
   function resetSettle() {
     clearTimeout(settle);
     settle = undefined;
-    stableText = undefined;
+    candidate = undefined;
   }
   function cancel(job: Job) {
     resetSettle();
+    job.hint?.dispose();
     active = undefined;
     prior = undefined;
     if (job.phase === 'filling' || job.phase === 'ready') {
@@ -50,9 +77,9 @@ export function observeWebChat(
     cancellation = waitForCancellation(
       site,
       () => {
-        const question = conversation.findQuestion(job.prompt, job.rows, true);
+        const question = conversation.findQuestion(job.prompt);
         if (!question || conversation.hasLaterQuestion(question)) return;
-        return { question, response: conversation.findResponse(question, job.rows) };
+        return { question, response: conversation.findResponse(question) };
       },
       (turn) => {
         cancellation?.dispose();
@@ -72,6 +99,7 @@ export function observeWebChat(
     const job = active;
     if (!job) {
       const error = reason(editor);
+      checkSilentClear(editor, error);
       if (prior !== error) {
         prior = error;
         emit({ type: 'status', model, ready: !error, error: error || undefined });
@@ -79,20 +107,38 @@ export function observeWebChat(
       return;
     }
     if (job.phase === 'filling') return;
-    const question = conversation.findQuestion(job.prompt, job.rows, job.phase !== 'ready');
+    if (job.phase === 'clicked' || job.phase === 'posted') {
+      const generating = Boolean(stopButton());
+      if (generating) job.sawStop = true;
+      // Claude can finish its first turn without mounting either message.
+      if (model === 'claude' && job.sawStop) {
+        if (!generating && !job.awaitingPaint) {
+          job.awaitingPaint = true;
+          job.hint?.schedule(2000);
+        } else if (generating && job.awaitingPaint) {
+          job.awaitingPaint = false;
+          job.hint?.restart();
+        }
+      }
+    }
+    const question = conversation.findQuestion(job.prompt);
     if (!question) {
+      resetSettle();
       if (job.phase === 'ready' && editor && conversation.canSubmit()) submit(job, editor);
       return;
     }
+    if (job.phase !== 'posted') job.hint?.restart();
     job.phase = 'posted';
-    const response = conversation.findResponse(question, job.rows);
-    if (response) updateResponse(job, response);
+    const response = conversation.findResponse(question);
+    if (!response) return resetSettle();
+    updateResponse(job, response);
   }
 
   function submit(job: Job, editor: HTMLElement) {
     const draft = normalize(readEditor(site, editor));
     if (!draft) return;
     if (draft !== normalize(job.prompt)) {
+      job.hint?.dispose();
       active = undefined;
       emit({ type: 'failed', id: job.id });
       inspect();
@@ -105,8 +151,10 @@ export function observeWebChat(
   }
 
   function updateResponse(job: Job, response: HTMLElement) {
-    const text = response.innerText.trim();
-    if (!text) return;
+    const content = site.readResponse ? site.readResponse(response) : response.innerText;
+    const text = content?.trim();
+    const hasStop = Boolean(stopButton());
+    if (!text) return resetSettle();
     if (text.length > 3500) {
       emit({ type: 'failed', id: job.id });
       cancel(job);
@@ -114,25 +162,35 @@ export function observeWebChat(
     }
     if (text !== job.text) {
       resetSettle();
+      job.hint?.restart();
       job.text = text;
       emit({ type: 'snapshot', id: job.id, text });
     }
-    if (!site.hasCompleted(response) || stopButton()) {
+    let delay = site.settleDelay ?? 0;
+    if (hasStop || !site.hasCompleted(response)) {
+      const fallback =
+        document.hidden && job.sawStop
+          ? site.hiddenCompletionDelay?.(response, hasStop)
+          : undefined;
+      if (fallback === undefined) return resetSettle();
+      delay = fallback;
+    }
+    if (candidate?.response !== response || candidate.delay !== delay) {
       resetSettle();
-      return;
+      if (delay > 0) {
+        candidate = { response, delay };
+        settle = setTimeout(() => {
+          settle = undefined;
+          if (active === job) inspect();
+        }, delay);
+        return;
+      }
     }
-    if (site.settleDelay && stableText !== text) {
-      if (settle) return;
-      settle = setTimeout(() => {
-        settle = undefined;
-        if (active !== job) return;
-        stableText = text;
-        inspect();
-      }, site.settleDelay);
-      return;
-    }
+    if (settle !== undefined) return;
     resetSettle();
+    job.hint?.dispose();
     active = undefined;
+    waitingForComposer = hasStop;
     conversation.remember(response);
     emit({ type: 'done', id: job.id });
     inspect();
@@ -149,7 +207,7 @@ export function observeWebChat(
       'type',
       'title',
       'data-testid',
-      'data-hatch-markdown-streaming',
+
       'data-message-id',
       'hidden',
       'disabled',
@@ -157,6 +215,7 @@ export function observeWebChat(
       'aria-busy',
       'aria-label',
       'class',
+      'fonticon',
     ],
   });
   document.addEventListener('input', inspect);
@@ -178,7 +237,13 @@ export function observeWebChat(
         return;
       }
 
-      active = { ...event, rows: site.captureRows?.(), phase: 'filling', text: '' };
+      clearDraftCheck();
+      active = { ...event, phase: 'filling', text: '' };
+      active.hint = watchHiddenTurn(document, (delayed) => {
+        const canReveal =
+          model === 'claude' && delayed && active?.awaitingPaint === true && !stopButton();
+        emit({ type: 'tabDelay', id: event.id, delayed, canReveal });
+      });
       fill(editor, event.prompt);
       // Let the page process input and render its send control before clicking.
       setTimeout(() => {
@@ -196,6 +261,8 @@ export function observeWebChat(
       resetSettle();
       cancellation?.dispose();
       cancellation = undefined;
+      active?.hint?.dispose();
+      clearDraftCheck();
       observer.disconnect();
       document.removeEventListener('input', inspect);
       active = undefined;

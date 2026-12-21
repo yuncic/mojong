@@ -76,3 +76,58 @@ test('웹 탭이 중단을 확인할 때까지 다음 전송을 막고 이전 �
   expect(second.messages).toHaveLength(0);
   session.stopAll('종료');
 });
+
+test('지연 안내는 현재 탭과 턴에만 표시하고 완료 전에는 답변을 전달하지 않는다', () => {
+  const { session, first, second, connect, latest, id } = setup();
+  const duplicate = connect('A');
+  const delay = { type: 'tabDelay', id, delayed: true } as const;
+  session.receive(duplicate.tab, delay);
+  session.receive(first.tab, { ...delay, id: crypto.randomUUID() });
+  expect(latest()?.delayedTabs).toEqual([]);
+  session.receive(first.tab, { type: 'snapshot', id, text: '작성 중' });
+  session.receive(first.tab, delay);
+  expect(latest()?.delayedTabs).toEqual(['A']);
+  expect(latest()?.rows.at(-1)?.text).toBe('작성 중');
+  expect(second.messages).toHaveLength(0);
+  session.receive(first.tab, { ...delay, delayed: false });
+  expect(latest()?.delayedTabs).toEqual([]);
+  session.receive(first.tab, delay);
+  session.receive(first.tab, { type: 'done', id });
+  session.receive(first.tab, delay);
+  expect(latest()?.delayedTabs).toEqual([]);
+  expect(second.messages).toHaveLength(1);
+  session.stopAll('종료');
+});
+
+test('Claude는 단순 지연으로 전환하지 않고 생성 종료 후에도 화면이 갱신되지 않은 턴만 허용한다', () => {
+  const { session, connect, latest } = setup();
+  session.stopAll('종료');
+  const claude = connect('C');
+  Object.assign(claude.tab, { id: 42, waitsForStop: true });
+  session.dispatch({ type: 'ask', message: '@C 질문', follow: '' });
+  const request = claude.messages[0];
+  if (request?.type !== 'start') throw new Error('전송 실패');
+  const id = request.id;
+  const delay = { type: 'tabDelay', id, delayed: true } as const;
+  session.receive(claude.tab, delay);
+  expect(latest()?.stalledTurnId).toBeUndefined();
+  session.receive(claude.tab, { ...delay, canReveal: true });
+  expect(session.refreshTarget(id)).toBe(42);
+  session.receive(claude.tab, { ...delay, delayed: false });
+  expect(session.claimRefresh(id, 42)).toBeUndefined();
+  session.receive(claude.tab, { ...delay, canReveal: true });
+  const first = session.claimRefresh(id, 42);
+  expect(first).toBeDefined();
+  expect(session.claimRefresh(id, 42)).toBeUndefined();
+  session.render();
+  expect(latest()?.stalledTurnId).toBe(id);
+  first?.release();
+  expect(latest()?.stalledTurnId).toBe(id);
+  const retry = session.claimRefresh(id, 42);
+  expect(retry).toBeDefined();
+  retry?.confirm();
+  expect(latest()?.stalledTurnId).toBeUndefined();
+  expect(session.refreshTarget(id)).toBeUndefined();
+  expect(session.claimRefresh(id, 42)).toBeUndefined();
+  session.stopAll('종료');
+});

@@ -70,6 +70,27 @@ export function useRoom() {
       port.current = null;
     };
   }, []);
+  useEffect(() => {
+    const id = state.stalledTurnId;
+    if (!id) return;
+    let disposed = false;
+    async function checkFocus() {
+      if (document.hidden || !document.hasFocus()) return;
+      const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+      if (disposed || tab?.id === undefined || document.hidden || !document.hasFocus()) return;
+      port.current?.postMessage({ type: 'revealStalledTab', id, roomId: tab.id });
+    }
+    function requestRefresh() {
+      void checkFocus().catch(() => undefined);
+    }
+    requestRefresh();
+    window.addEventListener('focus', requestRefresh);
+    return () => {
+      disposed = true;
+      window.removeEventListener('focus', requestRefresh);
+    };
+  }, [state.stalledTurnId]);
+
   function send(command: RoomCommand) {
     if (!port.current || phase !== 'online') return false;
     port.current.postMessage(command);
