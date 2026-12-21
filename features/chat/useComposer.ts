@@ -1,3 +1,4 @@
+import { useImageAttachment } from './useImageAttachment';
 import { useRef, useState } from 'react';
 import type { Member, Room, RoomCommand } from '@/shared/protocol';
 import type { Roster } from './roster';
@@ -17,7 +18,14 @@ export function useComposer(
   });
   const input = useRef<HTMLTextAreaElement>(null);
 
-  const plan = planSubmission(state, roster, message, options);
+  const attachment = useImageAttachment();
+  const plan = planSubmission(state, roster, message, options, attachment.image);
+  const canSubmit = Boolean(
+    plan.command &&
+    !attachment.error &&
+    !attachment.loading &&
+    (!attachment.image || plan.mode === 'ask'),
+  );
 
   function compose(text: string) {
     setMessage(text);
@@ -30,12 +38,30 @@ export function useComposer(
   }
 
   function submit() {
-    if (!plan.command || !send(plan.command)) return;
+    if (!canSubmit || !plan.command) return;
+    if (attachment.image && plan.mode === 'ask' && plan.broadcast) {
+      const names = roster.connected.map((member) => roster.names[member]).join(', ');
+      if (!window.confirm(`연결된 AI 전체(${names})에 이미지와 질문을 보낼까요?`)) return;
+    }
+    if (!send(plan.command)) return;
+    attachment.clear();
     onSent();
     setMessage('');
     if (plan.mode !== 'join') setOptions({ ...options, share: undefined, follow: false });
   }
 
-  return { message, setMessage, input, options, setOptions, plan, compose, mention, submit };
+  return {
+    attachment,
+    canSubmit,
+    message,
+    setMessage,
+    input,
+    options,
+    setOptions,
+    plan,
+    compose,
+    mention,
+    submit,
+  };
 }
 export type Composer = ReturnType<typeof useComposer>;

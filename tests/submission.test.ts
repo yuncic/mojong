@@ -78,3 +78,40 @@ test('토론 중에는 본문을 그대로 전달하고 구분자를 포함해 1
   room.discussion.closing = true;
   expect(submit(room, message)).toBeUndefined();
 });
+
+test('이미지를 단독으로 붙여넣거나 토론 문구를 적어도 확인한 대상에게 일반 질문으로만 보낸다', () => {
+  const room = connectedRoom();
+  const image = { type: 'image/png', base64: 'YWJj' } as const;
+  const plan = (message: string) =>
+    planSubmission(
+      room,
+      createRoster(room),
+      message,
+      { follow: false, rounds: 0, instruction: '' },
+      image,
+    );
+  expect(plan('')).toMatchObject({
+    broadcast: true,
+    command: { type: 'ask', image, message: '@A @B 이 이미지를 설명해 줘.' },
+  });
+  expect(plan('@Gemini')).toMatchObject({
+    broadcast: false,
+    command: { type: 'ask', image, message: '@B 이 이미지를 설명해 줘.' },
+  });
+  expect(plan('이걸 토론해 봐').command).toMatchObject({
+    type: 'ask',
+    image,
+    message: '@A @B 이걸 토론해 봐',
+  });
+  expect(plan('@Claude 무슨 색?').command).toBeUndefined();
+  expect(plan('@없는AI').command).toBeUndefined();
+  const ask = plan('봐 줘').command;
+  expect(command.safeParse(ask).success).toBe(true);
+  for (const invalid of [
+    { type: 'image/svg+xml', base64: 'YWJj' },
+    { type: 'image/png', base64: '!@#?' },
+    { type: 'image/png', base64: 'AAAA'.repeat(1800000) },
+  ]) {
+    expect(command.safeParse({ ...ask, image: invalid }).success).toBe(false);
+  }
+});
