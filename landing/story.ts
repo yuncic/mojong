@@ -6,11 +6,11 @@ export const dialogue: Line[] = [
   { speaker: 'ChatGPT', text: '한강에서 피크닉 어때요? 돗자리랑 간식만 있으면 돼요.' },
   { speaker: 'Gemini', text: '피크닉 전에 자전거로 한 바퀴 돌면 더 재밌겠어요!' },
   { speaker: 'Claude', text: '자전거를 못 타는 친구도 있을 수 있어요. 산책은 어때요?' },
-  { speaker: 'Muse', text: '그럼 산책하며 한 명씩 사진 미션을 내봐요.' },
+  { speaker: 'ChatGPT', text: '그럼 산책하며 한 명씩 사진 미션을 내봐요.' },
   { speaker: '나', text: '잠깐, 비가 온대! 실내에서 1인당 만 원으로 가능할까?' },
   { speaker: 'Gemini', text: '산책 대신 보드게임 카페는 어때요? 네 명이면 팀전도 돼요.' },
   { speaker: 'Claude', text: '음료까지 시키면 만 원을 넘길 수 있어요. 집에서 놀면요?' },
-  { speaker: 'Muse', text: '아까 사진 미션을 살려 봐요! 집에서 영화 포스터 따라 찍기 어때요?' },
+  { speaker: 'Gemini', text: '아까 사진 미션을 살려 봐요! 집에서 영화 포스터 따라 찍기 어때요?' },
   { speaker: 'ChatGPT', text: '좋아요. 두 팀으로 나눠 포스터를 찍고, 남은 시간엔 그 영화를 봐요.' },
   {
     speaker: 'Claude',
@@ -33,7 +33,7 @@ export function guideFor(step: number, next?: Friend) {
     return index === 0
       ? {
           title: '한 번에 물어봐요',
-          description: '네 명이 모였어요. 채팅방에 질문을 하나 던져 볼까요?',
+          description: 'AI 세 명이 모였어요. 채팅방에 질문을 하나 던져 볼까요?',
           button: '질문 보내기',
           draft: line.text,
         }

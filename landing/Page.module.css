@@ -184,7 +184,7 @@ footer .chrome {
   width: min(72%, 112vh, 1140px);
   display: flex;
   align-items: end;
-  justify-content: space-between;
+  justify-content: space-evenly;
   left: 50%;
   transform: translateX(-50%);
 }
@@ -195,8 +195,7 @@ footer .chrome {
   gap: 10px;
   transition: transform 0.25s;
 }
-.cast a:nth-child(2),
-.cast a:nth-child(3) {
+.cast a:nth-child(2) {
   margin-bottom: 2%;
 }
 .cast a:hover {
@@ -344,7 +343,7 @@ footer p {
     bottom: 9%;
   }
   .cast a {
-    width: 25%;
+    width: 30%;
     gap: 14px;
   }
   .cast b {
