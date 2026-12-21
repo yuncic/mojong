@@ -151,7 +151,8 @@ export function observeWebChat(
   }
 
   function updateResponse(job: Job, response: HTMLElement) {
-    const text = (site.readResponse?.(response) ?? response.innerText).trim();
+    const content = site.readResponse ? site.readResponse(response) : response.innerText;
+    const text = content?.trim();
     const hasStop = Boolean(stopButton());
     if (!text) return resetSettle();
     if (text.length > 3500) {

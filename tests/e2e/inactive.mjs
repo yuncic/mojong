@@ -63,11 +63,19 @@ try {
   await gemini.locator('button[aria-label="중지"]').evaluate((node) => node.remove());
   await panel.waitForTimeout(1900);
   assert.equal(await panel.getByRole('button', { name: /응답 중/ }).count(), 2);
+  // A completion signal can arrive before the widget has rendered its content.
   await claude.locator('article[aria-busy]').evaluate((article) => {
     article
       .querySelector('.standard-markdown')
-      .insertAdjacentHTML('beforeend', '<pre><code>const answer = 43;</code></pre>');
+      .insertAdjacentHTML('beforeend', '<new-widget>미완성<button>복사</button></new-widget>');
     article.setAttribute('aria-busy', 'false');
+  });
+  await panel.waitForTimeout(1200);
+  assert.equal(await panel.getByRole('button', { name: /@Claude 응답 중/ }).count(), 1);
+  assert.equal(await panel.getByText(/미완성|복사/).count(), 0);
+  assert.equal(await panel.getByText(/^Claude 응답/).count(), 1);
+  await claude.locator('article[aria-busy]').evaluate((article) => {
+    article.querySelector('new-widget').outerHTML = '<pre><code>const answer = 43;</code></pre>';
   });
   await gemini.locator('.markdown').evaluate((node) => {
     node.innerHTML =
@@ -90,12 +98,22 @@ try {
   // Playwright forces document.hidden to false on attached targets.
   // Also exercise the regular completion path with an unrelated busy region.
   await gemini.locator('model-response').evaluate((node) => {
+    node
+      .querySelector('.markdown')
+      .insertAdjacentHTML('beforeend', '<code-block><button>복사</button>미완성</code-block>');
     node.querySelector('.markdown').setAttribute('aria-busy', 'false');
     node.insertAdjacentHTML(
       'beforeend',
       '<div class="hotline-card-live-region" aria-busy="true"></div><message-actions><copy-button><button>Copy</button></copy-button></message-actions>',
     );
   });
+  await panel.waitForTimeout(1200);
+  assert.equal(await panel.getByRole('button', { name: /@Gemini 응답 중/ }).count(), 1);
+  assert.equal(await panel.getByText(/미완성|복사/).count(), 0);
+  await gemini
+    .locator('code-block')
+    .last()
+    .evaluate((block) => block.remove());
   await panel.getByText('완료', { exact: true }).waitFor();
   assert.equal(await panel.getByText('43', { exact: true }).count(), 0);
   const claudeText = await panel

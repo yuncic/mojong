@@ -6,9 +6,7 @@ export const claude: Site = {
   editor: '[data-testid="chat-input"][contenteditable=true]',
   question: '[data-testid="user-message"] .standard-markdown, [data-testid="user-message"] p',
   response: '[data-testid="assistant-message"] .standard-markdown',
-  readResponse(response) {
-    return readMarkdownResponse(response) ?? response.innerText;
-  },
+  readResponse: readMarkdownResponse,
   settleDelay: 600,
   hasCompleted(response) {
     const article = response.closest('article');
