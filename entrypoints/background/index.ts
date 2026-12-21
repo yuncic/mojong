@@ -43,6 +43,7 @@ export default defineBackground(() => {
   function connectTab(member: Member, port: Port) {
     const connection: ChatTab = {
       id: port.sender?.tab?.id,
+      supportsImages: port.sender?.url?.startsWith('https:'),
       waitsForStop: port.sender?.url?.startsWith('https://'),
       send: (message) => port.postMessage(message),
     };
