@@ -7,14 +7,20 @@ async function checkActive(tabId: number) {
   }
 }
 
-async function activateAndCheckTransition(tabId: number) {
+async function activateAndCheckTransition(tabId: number, windowId: number) {
   // Queue both reads alongside the update. Waiting for the update first would
   // also count a later manual selection as our own activation.
   const before = checkActive(tabId);
   const activation = browser.tabs.update(tabId, { active: true });
   const after = checkActive(tabId);
-  const [wasActive, isActive] = await Promise.all([before, after, activation]);
-  return wasActive === false && isActive === true;
+  const [wasActive, updatedTab, isActive] = await Promise.all([before, activation, after]);
+  return (
+    wasActive === false &&
+    updatedTab?.id === tabId &&
+    updatedTab.windowId === windowId &&
+    updatedTab.active === true &&
+    isActive === true
+  );
 }
 
 // Only the focused room can request this, and it can only reveal its own stalled turn.
@@ -48,13 +54,16 @@ export async function revealStalledTab(
     let transitioned: boolean;
     try {
       expectingActivation = true;
-      transitioned = await activateAndCheckTransition(targetId);
+      transitioned = await activateAndCheckTransition(targetId, windowId);
     } catch (error) {
       attempt.release();
       throw error;
     }
+    if (interrupted || expectingActivation || !transitioned || !isRoom()) {
+      attempt.release();
+      return;
+    }
     attempt.confirm();
-    if (interrupted || expectingActivation || !transitioned) return;
     await new Promise((resolve) => setTimeout(resolve, 1200));
     const after = await browser.windows.get(windowId, { populate: true });
     const original = after.tabs?.find((tab) => tab.id === roomId);

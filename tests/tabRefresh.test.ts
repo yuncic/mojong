@@ -4,10 +4,12 @@ import { revealStalledTab } from '@/features/chat/background/tabRefresh';
 const controls = vi.hoisted(() => {
   let active = 1;
   const changes = new Set<(event: { tabId: number; windowId: number }) => void>();
-  const update = vi.fn(async (id: number) => {
+  function select(id: number) {
     active = id;
     for (const listener of changes) listener({ tabId: id, windowId: 10 });
-  });
+    return { id, windowId: 10, active: true };
+  }
+  const update = vi.fn(async (id: number) => select(id));
   const browser = {
     tabs: {
       get: async (id: number) => ({ active: active === id, windowId: 10 }),
@@ -27,6 +29,7 @@ const controls = vi.hoisted(() => {
   };
   return {
     browser,
+    select,
     update,
     changes,
     reset: () => {
@@ -78,21 +81,64 @@ test('별도 조작이 없으면 Claude를 표시한 뒤 원래 탭으로 돌아
 
 test('전환 요청이 지연된 사이 사용자가 Claude를 직접 선택하면 그대로 둔다', async () => {
   vi.useFakeTimers();
+  const attempt = createAttempt();
   let finishUpdate: () => void = () => {};
   controls.update.mockImplementationOnce(
     () =>
-      new Promise<void>((resolve) => {
-        finishUpdate = resolve;
+      new Promise<ReturnType<typeof controls.select>>((resolve) => {
+        finishUpdate = () => resolve({ id: 2, active: true, windowId: 10 });
       }),
   );
-  const pending = revealStalledTab(1, 2, createAttempt, () => true);
+  const pending = revealStalledTab(
+    1,
+    2,
+    () => attempt,
+    () => true,
+  );
   await vi.advanceTimersByTimeAsync(100);
   expect(controls.update).toHaveBeenCalledTimes(1);
-  await controls.update(2);
+  controls.select(2);
   finishUpdate();
   await vi.runAllTimersAsync();
   await pending;
-  expect(controls.update.mock.calls.map(([id]) => id)).toEqual([2, 2]);
+  expect(controls.update).toHaveBeenCalledTimes(1);
+  expect(attempt.confirm).not.toHaveBeenCalled();
+  expect(attempt.release).toHaveBeenCalledTimes(1);
+});
+
+test('조회와 활성화 이벤트가 정상이어도 전환 결과가 비활성이면 예약을 해제한다', async () => {
+  vi.useFakeTimers();
+  const attempt = createAttempt();
+  controls.update.mockImplementationOnce(async (id) => ({ ...controls.select(id), active: false }));
+  const pending = revealStalledTab(
+    1,
+    2,
+    () => attempt,
+    () => true,
+  );
+  await vi.runAllTimersAsync();
+  await pending;
+  expect(attempt.confirm).not.toHaveBeenCalled();
+  expect(attempt.release).toHaveBeenCalledTimes(1);
+  expect(controls.update).toHaveBeenCalledTimes(1);
+});
+
+test('전환 처리 중 사용자가 다른 탭을 선택하면 성공으로 확정하지 않는다', async () => {
+  const attempt = createAttempt();
+  controls.update.mockImplementationOnce(async (id) => {
+    const activated = controls.select(id);
+    await Promise.resolve();
+    controls.select(3);
+    return activated;
+  });
+  await revealStalledTab(
+    1,
+    2,
+    () => attempt,
+    () => true,
+  );
+  expect(attempt.confirm).not.toHaveBeenCalled();
+  expect(attempt.release).toHaveBeenCalledTimes(1);
 });
 
 test('Claude 활성화 이벤트가 다시 오면 자동 복귀하지 않는다', async () => {
