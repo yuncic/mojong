@@ -52,7 +52,7 @@ export default defineBackground(() => {
       const parsed = reply.safeParse(raw);
       if (!parsed.success) return;
       const event = parsed.data;
-      if (event.type === 'status') launcher.status(member, connection.id, event.ready, event.error);
+      if (event.type === 'status') launcher.status(member, connection.id);
       session.receive(connection, event);
     });
   }
@@ -80,7 +80,7 @@ export default defineBackground(() => {
         if (import.meta.env.MODE !== 'guest') return;
         const existing = session.select(event.member)?.id;
         const source = port.sender?.tab;
-        void launcher.open(event.member, existing, source?.windowId, source?.id).catch(() => {
+        void launcher.open(event.member, existing, source?.windowId).catch(() => {
           session.notify('AI 탭을 열지 못했어요. 다시 시도해 주세요.');
         });
         return;

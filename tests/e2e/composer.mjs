@@ -36,20 +36,9 @@ try {
       '<div contenteditable="true" data-testid="chat-input"></div>',
       'Claude',
     ],
-    [
-      'https://muse.ai/',
-      `<div data-hatch-composer-root></div>
-<script>
-function mount(){
- if(document.visibilityState==='visible')setTimeout(()=>{document.querySelector('[data-hatch-composer-root]').innerHTML='<textarea></textarea>'},200);
-}
-document.addEventListener('visibilitychange',mount);
-mount();
-</script>`,
-      'Muse',
-    ],
+    ['https://chatgpt.com/', '<textarea id="prompt-textarea"></textarea>', 'ChatGPT'],
   ];
-  assert.equal(await full.getByText(/피클/).count(), 0);
+  assert.equal(await full.getByText(/피클|Muse/).count(), 0);
   const tabs = [];
   await ctx.route('**/*', (r) => r.abort());
   for (const [url, body, name] of fixtures) {

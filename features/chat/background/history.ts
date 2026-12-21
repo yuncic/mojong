@@ -3,6 +3,8 @@ import { room } from '@/shared/protocol';
 
 const key = 'chat.history';
 const historySchema = room.pick({ rows: true, latest: true, notice: true, busy: true }).extend({
+  // Keep the transcript even when the last speaker is no longer supported.
+  latest: room.shape.latest.catch(undefined),
   lastAnswer: z.string().max(3500),
   pending: z.array(z.number().int().nonnegative()),
 });
@@ -12,6 +14,7 @@ export async function readHistory() {
   const saved = await browser.storage.session.get(key);
   const parsed = historySchema.safeParse(saved[key]);
   if (!parsed.success) return;
+  if (!parsed.data.latest) parsed.data.lastAnswer = '';
   return parsed.data;
 }
 

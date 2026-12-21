@@ -18,7 +18,7 @@ export function identify(url?: string) {
 const id = z.string().uuid();
 const text = z.string().min(1).max(4096);
 export function parseMessage(message: string) {
-  const match = /^(@[ABCD](?: +@[ABCD]){0,3}) +(?!@[A-Z](?: |$))(\S.*)$/s.exec(message.trim());
+  const match = /^(@[ABC](?: +@[ABC]){0,2}) +(?!@[A-Z](?: |$))(\S.*)$/s.exec(message.trim());
   if (!match) return;
   const targets = match[1]!.split(/ +/).map((token) => token[1] as Member);
   if (new Set(targets).size !== targets.length) return;
@@ -36,7 +36,7 @@ export const command = z.discriminatedUnion('type', [
     speakers: z
       .array(z.enum(members))
       .min(2)
-      .max(4)
+      .max(members.length)
       .refine((ms) => new Set(ms).size === ms.length),
   }),
   z.object({ type: z.literal('stop'), member: z.enum(members).optional() }),
@@ -44,8 +44,8 @@ export const command = z.discriminatedUnion('type', [
     type: z.literal('ask'),
     message: z
       .string()
-      .max(524) // 본문 512자와 내부 라우팅 접두어 최대 12자
-      .regex(/^@[ABCD] +\S/),
+      .max(512 + members.length * 3) // 본문과 대상별 내부 멘션(@A )
+      .regex(/^@[ABC] +\S/),
     follow: z.string().trim().max(240),
     rounds: z.number().int().min(0).max(6).optional(),
     share: id.optional(),
@@ -59,7 +59,7 @@ export const request = z.discriminatedUnion('type', [
 export const reply = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('status'),
-    model: z.enum(['fixture', 'qwen', 'smol', 'chatgpt', 'gemini', 'claude', 'muse']),
+    model: z.enum(['fixture', 'qwen', 'smol', 'chatgpt', 'gemini', 'claude']),
     ready: z.boolean(),
     error: z.string().max(120).optional(),
   }),
@@ -99,7 +99,6 @@ export const labels = {
   chatgpt: 'ChatGPT',
   gemini: 'Gemini',
   claude: 'Claude',
-  muse: 'Muse',
   fixture: '테스트',
   qwen: 'Qwen2.5 0.5B',
   smol: 'SmolLM2 360M',

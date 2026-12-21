@@ -52,13 +52,12 @@ try {
   await tab.bringToFront();
   await tab.waitForFunction((w) => innerWidth < w - 200, width);
 
-  // 외부 서비스 대신 로컬 입력창으로 네 연결 상태를 재현한다.
+  // 외부 서비스 대신 로컬 입력창으로 세 연결 상태를 재현한다.
   await ctx.route('**/*', (route) => route.abort());
   for (const [url, body] of [
     ['https://chatgpt.com/', '<textarea id="prompt-textarea"></textarea>'],
     ['https://gemini.google.com/app', '<div contenteditable="true" class="ql-editor"></div>'],
     ['https://claude.ai/new', '<div contenteditable="true" data-testid="chat-input"></div>'],
-    ['https://muse.ai/', '<div data-hatch-composer-root><textarea></textarea></div>'],
   ]) {
     await ctx.route(url, (route) => route.fulfill({ contentType: 'text/html', body }));
     const ai = await ctx.newPage();
@@ -68,7 +67,7 @@ try {
   await tab.setViewportSize({ width: 390, height: 800 });
   const garden = (page) => page.getByRole('group', { name: '모종 화단' });
   for (const page of [tab, room]) {
-    await garden(page).locator('[data-talking]').nth(3).waitFor();
+    await garden(page).locator('[data-talking]').nth(2).waitFor();
   }
   assert.equal(await tab.locator('section[aria-label="참여자"]').count(), 0);
   await garden(tab)
@@ -78,7 +77,7 @@ try {
   await garden(room)
     .getByRole('button', { name: /ChatGPT 배추/ })
     .waitFor();
-  await tab.screenshot({ path: '/private/tmp/mojong-panel-four.png', animations: 'disabled' });
+  await tab.screenshot({ path: '/private/tmp/mojong-panel-three.png', animations: 'disabled' });
   await garden(tab)
     .getByRole('button', { name: /ChatGPT 배추/ })
     .click();
@@ -98,17 +97,17 @@ try {
     await input.fill('@');
     const list = page.getByRole('listbox');
     await list.waitFor();
-    assert.equal(await list.getByRole('option').count(), 4);
+    assert.equal(await list.getByRole('option').count(), 3);
     await input.press('ArrowDown');
     await list.getByRole('option', { name: '@Gemini', selected: true }).waitFor();
     if (page === tab) await page.screenshot({ path: '/private/tmp/mojong-autocomplete.png' });
     await input.press('Enter');
     assert.equal(await input.inputValue(), '@Gemini ');
     await input.pressSequentially('@');
-    assert.equal(await list.getByRole('option').count(), 3);
+    assert.equal(await list.getByRole('option').count(), 2);
     await input.press('ArrowUp');
     await input.press('Tab');
-    assert.equal(await input.inputValue(), '@Gemini @Muse ');
+    assert.equal(await input.inputValue(), '@Gemini @Claude ');
     await input.fill('@cla');
     await list.getByRole('option', { name: '@Claude' }).click();
     assert.equal(await input.inputValue(), '@Claude ');
@@ -122,9 +121,10 @@ try {
     await page.keyboard.insertText('둘째 줄');
     assert.equal(await input.inputValue(), '첫 줄\n둘째 줄');
     await input.fill('오늘 뭐 해?');
-    await page.getByText('전체 4명에게 보내기').waitFor();
+    await page.getByText('전체 3명에게 보내기').waitFor();
     await input.fill('');
   }
+  assert.equal(await garden(tab).getByRole('button', { name: /Muse/ }).count(), 0);
   const message = tab.getByLabel('메시지', { exact: true });
   await message.fill('@ChatGPT 첫 줄');
   await message.press('Shift+Enter');
@@ -134,7 +134,7 @@ try {
   const chat = ctx.pages().find((page) => page.url() === 'https://chatgpt.com/');
   await chat.waitForFunction(() => document.querySelector('textarea').value === '첫 줄\n둘째 줄');
   console.log('keyboard, mouse, multiple mentions and all passed');
-  console.log('shared garden, 4 connected fixtures, free defaults, mention passed');
+  console.log('shared garden, 3 connected fixtures, free defaults, mention passed');
   console.log('separate window, reuse and original panel passed');
 } finally {
   await ctx.close();

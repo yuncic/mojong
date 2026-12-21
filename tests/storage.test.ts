@@ -1,3 +1,4 @@
+import { readHistory } from '@/features/chat/background/history';
 import { afterEach, expect, test } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
@@ -13,4 +14,22 @@ test('선택한 AI 목록을 로컬 저장소에서 다시 읽을 수 있다', a
   expect(await fakeBrowser.storage.local.get('selectedAgents')).toEqual({
     selectedAgents,
   });
+});
+
+test('이전 마지막 답변이 지원 종료된 AI여도 대화는 남고 공유 대상만 비운다', async () => {
+  const rows = [{ name: '@Muse', text: '이전 답변' }];
+  await fakeBrowser.storage.session.set({
+    'chat.history': {
+      rows,
+      latest: { member: 'D', id: crypto.randomUUID() },
+      lastAnswer: '이전 답변',
+      busy: false,
+      notice: '완료',
+      pending: [],
+    },
+  });
+  const history = await readHistory();
+  expect(history?.rows).toEqual(rows);
+  expect(history?.latest).toBeUndefined();
+  expect(history?.lastAnswer).toBe('');
 });

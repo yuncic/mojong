@@ -2,7 +2,7 @@ import { members, type Member, type Room } from './protocol';
 
 export type Names = Record<Member, string>;
 export function memberNames(peers: Room['peers']): Names {
-  const names: Names = { A: 'ChatGPT', B: 'Gemini', C: 'Claude', D: 'Muse' };
+  const names: Names = { A: 'ChatGPT', B: 'Gemini', C: 'Claude' };
   for (const id of members) {
     const model = peers[id]?.model;
     if (!model) continue;

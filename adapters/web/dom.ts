@@ -1,5 +1,5 @@
 export type Site = {
-  model: 'chatgpt' | 'gemini' | 'claude' | 'muse';
+  model: 'chatgpt' | 'gemini' | 'claude';
   editor: string;
   question: string;
   response: string;
@@ -8,14 +8,7 @@ export type Site = {
   responseKey?: (response: HTMLElement) => string | null;
   hasCompleted: (response: HTMLElement) => boolean;
   acceptsPartialQuestion?: boolean;
-  streamingSelector?: string;
   settleDelay?: number;
-  captureRows?: () => RowFilter;
-};
-
-export type RowFilter = {
-  isNewQuestion: (question: HTMLElement) => boolean;
-  isNewResponse: (response: HTMLElement, question: HTMLElement) => boolean;
 };
 
 export function visible(selector: string) {

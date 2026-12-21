@@ -19,7 +19,7 @@ try {
   await panel.setViewportSize({ width: 380, height: 780 });
   await panel.goto(new URL('/sidepanel.html', worker.url()).href);
   const pickers = (page) => page.locator('section button[aria-haspopup="dialog"]');
-  const choices = ['토마토', '배추', '당근', '무'];
+  const choices = ['토마토', '배추', '블루베리'];
   for (const [i, name] of choices.entries()) {
     const page = room;
     await pickers(page).nth(i).click();
@@ -38,7 +38,7 @@ try {
     const garden = page.getByRole('group', { name: '모종 화단' });
     await garden.getByRole('button', { name: /토마토 캐릭터 변경/ }).click();
     const modal = page.getByRole('dialog');
-    assert.equal(await modal.locator('button:disabled').count(), 4);
+    assert.equal(await modal.locator('button:disabled').count(), 3);
     assert(await modal.getByRole('button', { name: /배추, 사용 중/ }).isDisabled());
     await page.screenshot({
       path: page === room ? '/private/tmp/newpicker.png' : '/private/tmp/panelpicker.png',
@@ -65,11 +65,11 @@ try {
   });
   const saved = await room.evaluate(() => chrome.storage.local.get('garden.picks'));
   const values = Object.values(saved['garden.picks']);
-  assert.equal(new Set(values).size, 4);
+  assert.equal(new Set(values).size, 3);
   assert(values.includes('새싹'));
   assert.equal(await panel.locator('section[aria-label="참여자"]').count(), 0);
   console.log(
-    '8 characters, 4 independent selections, panel sync, reload, garden and Escape passed',
+    '8 characters, 3 independent selections, panel sync, reload, garden and Escape passed',
   );
 } finally {
   server.close();

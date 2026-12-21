@@ -13,21 +13,21 @@ test('토론 요청과 일반 질문을 구분하고 참여자를 검증한다',
   ).toBe(true);
   expect(wantsDebate('토론하지 마')).toBe(false);
   expect(wantsDebate('토론이란?')).toBe(false);
-  expect(
-    command.safeParse({ type: 'debate', topic: 'x', speakers: ['A', 'B', 'C', 'D'] }).success,
-  ).toBe(true);
-  for (const speakers of [['A'], ['A', 'A'], ['A', 'E']])
+  expect(command.safeParse({ type: 'debate', topic: 'x', speakers: ['A', 'B', 'C'] }).success).toBe(
+    true,
+  );
+  for (const speakers of [['A'], ['A', 'A'], ['A', 'D'], ['A', 'E']])
     expect(command.safeParse({ type: 'debate', topic: 'x', speakers }).success).toBe(false);
 });
-test('추천을 우선하고 중복과 외부 추천을 거부하며 8회에 종료한다', () => {
+test('추천을 우선하고 중복과 외부 추천을 거부하며 6회에 종료한다', () => {
   const d: Debate = {
     topic: 'x'.repeat(512),
-    speakers: ['A', 'B', 'C', 'D'],
-    names: { A: 'ChatGPT', B: 'Gemini', C: 'Claude', D: 'Muse' },
+    speakers: ['A', 'B', 'C'],
+    names: { A: 'ChatGPT', B: 'Gemini', C: 'Claude' },
     history: [],
   };
   let m: Member | undefined = 'A';
-  for (const expected of ['C', 'B', 'D', 'C', 'A', 'B', 'D', undefined]) {
+  for (const expected of ['C', 'B', 'C', 'A', 'B', undefined]) {
     const prompt = debatePrompt(d, m!);
     expect(request.safeParse({ type: 'start', id: crypto.randomUUID(), prompt }).success).toBe(
       true,
@@ -69,15 +69,15 @@ test('사용자가 말한 직후에는 직접 답하고 다음 발언에서도 �
 test('긴 토론의 마지막 발언에도 사용자 메시지를 포함한다', () => {
   const d: Debate = {
     topic: '주'.repeat(512),
-    speakers: ['A', 'B', 'C', 'D'],
-    names: { A: 'ChatGPT', B: 'Gemini', C: 'Claude', D: 'Muse' },
-    history: Array.from({ length: 7 }, () => ({ member: 'A', text: '가'.repeat(600) })),
+    speakers: ['A', 'B', 'C'],
+    names: { A: 'ChatGPT', B: 'Gemini', C: 'Claude' },
+    history: Array.from({ length: 5 }, () => ({ member: 'A', text: '가'.repeat(600) })),
     comments: [
-      { after: 7, text: '나'.repeat(512) },
-      { after: 7, text: '라'.repeat(509) },
+      { after: 5, text: '나'.repeat(512) },
+      { after: 5, text: '라'.repeat(509) },
     ],
   };
-  const prompt = debatePrompt(d, 'D');
+  const prompt = debatePrompt(d, 'C');
   expect(prompt.length).toBeLessThanOrEqual(4096);
   expect(prompt).toContain('라'.repeat(509));
 });

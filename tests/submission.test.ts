@@ -38,7 +38,6 @@ test('응답 중인 AI는 화단과 전체 대상에는 남고 개별 전송 후
     '응답 중',
     '중계 연결됨',
     '연결 실패',
-    '연결 대기',
   ]);
   expect(submit(room, '안녕')).toBeUndefined();
   expect(submit(room, '@ChatGPT 안녕')).toBeUndefined();

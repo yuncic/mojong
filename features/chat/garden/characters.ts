@@ -1,8 +1,15 @@
 import { members, type Member } from '@/shared/protocol';
 import type { VegetableName } from '@/shared/Vegetable';
-export const defaults = { A: '새싹', B: '물망초', C: '튤립', D: '블루베리' } as const;
-export type Character = (typeof defaults)[keyof typeof defaults] | VegetableName;
-export const characters: Character[] = [...Object.values(defaults), '배추', '당근', '무', '토마토'];
+export const defaults = { A: '새싹', B: '물망초', C: '튤립' } as const;
+export type Character = (typeof defaults)[keyof typeof defaults] | '블루베리' | VegetableName;
+export const characters: Character[] = [
+  ...Object.values(defaults),
+  '블루베리',
+  '배추',
+  '당근',
+  '무',
+  '토마토',
+];
 
 export type Choices = Record<Member, Character>;
 export type Picks = Partial<Choices>;

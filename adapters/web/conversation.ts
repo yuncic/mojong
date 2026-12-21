@@ -1,4 +1,6 @@
-import { normalize, readEditor, visible, type Site, type RowFilter } from './dom';
+import { normalize, readEditor, visible, type Site } from './dom';
+
+export const draftWarning = '작성 중인 메시지 있음';
 
 function follows(first: HTMLElement, second: HTMLElement) {
   return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -58,27 +60,24 @@ export function trackConversation(site: Site) {
     refreshPrevious();
     if (
       currentPage() !== boundPage ||
-      (!site.captureRows &&
-        (previous !== lastResponse() ||
-          (!previous && !interruption && visible(site.question)) ||
-          (interruption && !interruptedQuestion()?.isConnected)))
+      previous !== lastResponse() ||
+      (!previous && !interruption && visible(site.question)) ||
+      (interruption && !interruptedQuestion()?.isConnected)
     )
       return '새 채팅 필요';
     if (!editor) return visible('a[href*="/login"]') ? '로그인 필요' : '입력창 대기';
-    if (site.streamingSelector && visible(site.streamingSelector)) return '응답 진행 중';
-    if (normalize(readEditor(site, editor))) return '작성 중인 메시지 있음';
+
+    if (normalize(readEditor(site, editor))) return draftWarning;
     return '';
   }
 
-  function findQuestion(prompt: string, rows: RowFilter | undefined, clicked: boolean) {
+  function findQuestion(prompt: string) {
     refreshPrevious();
     const boundary = interruptedQuestion() ?? previous;
     return questionNodes()
       .reverse()
       .find((question) => {
-        if (rows && (!clicked || !rows.isNewQuestion(question))) return false;
         if (
-          !rows &&
           boundary &&
           (!boundary.isConnected || !follows(boundary, question) || boundary.contains(question))
         )
@@ -93,10 +92,10 @@ export function trackConversation(site: Site) {
     );
   }
 
-  function findResponse(question: HTMLElement, rows?: RowFilter) {
+  function findResponse(question: HTMLElement) {
     const response = lastResponse();
     if (!response || response === previous || previous?.contains(response)) return;
-    if (rows && !rows.isNewResponse(response, question)) return;
+
     if (follows(question, response)) return response;
   }
 
@@ -119,7 +118,7 @@ export function trackConversation(site: Site) {
 
   function canSubmit() {
     if (currentPage() !== boundPage) return false;
-    return Boolean(site.captureRows) || previous === lastResponse();
+    return previous === lastResponse();
   }
 
   return {

@@ -1,4 +1,4 @@
-import { stopButton, visible, type Site } from './dom';
+import { stopButton, type Site } from './dom';
 
 type Match = { question: HTMLElement; response?: HTMLElement };
 
@@ -27,7 +27,7 @@ export function waitForCancellation(
       return;
     }
     const stop = stopButton();
-    if (stop || !turn || (site.streamingSelector && visible(site.streamingSelector))) {
+    if (stop || !turn) {
       clearTimeout(stable);
       stable = undefined;
       if (turn && stop && !stoppedQuestion && !stop.matches(':disabled,[aria-disabled=true]')) {
@@ -43,12 +43,7 @@ export function waitForCancellation(
     lastText = text;
     stable = setTimeout(() => {
       const current = sameTurn();
-      if (
-        current &&
-        current.response?.innerText === text &&
-        !stopButton() &&
-        !(site.streamingSelector && visible(site.streamingSelector))
-      ) {
+      if (current && current.response?.innerText === text && !stopButton()) {
         finish(current);
       }
     }, site.settleDelay ?? 600);

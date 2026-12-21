@@ -2,7 +2,7 @@ import { fill, sendButton } from './composer';
 import type { TabReply, TabRequest } from '@/shared/protocol';
 
 import { siteFor } from './web/sites';
-import { normalize, readEditor, stopButton, visible, type RowFilter } from './web/dom';
+import { normalize, readEditor, stopButton, visible } from './web/dom';
 import { waitForCancellation } from './web/cancellation';
 import { trackConversation } from './web/conversation';
 
@@ -11,7 +11,6 @@ type Job = {
   prompt: string;
   phase: 'filling' | 'ready' | 'clicked' | 'posted';
   text: string;
-  rows?: RowFilter;
 };
 
 export function observeWebChat(
@@ -50,9 +49,9 @@ export function observeWebChat(
     cancellation = waitForCancellation(
       site,
       () => {
-        const question = conversation.findQuestion(job.prompt, job.rows, true);
+        const question = conversation.findQuestion(job.prompt);
         if (!question || conversation.hasLaterQuestion(question)) return;
-        return { question, response: conversation.findResponse(question, job.rows) };
+        return { question, response: conversation.findResponse(question) };
       },
       (turn) => {
         cancellation?.dispose();
@@ -79,13 +78,13 @@ export function observeWebChat(
       return;
     }
     if (job.phase === 'filling') return;
-    const question = conversation.findQuestion(job.prompt, job.rows, job.phase !== 'ready');
+    const question = conversation.findQuestion(job.prompt);
     if (!question) {
       if (job.phase === 'ready' && editor && conversation.canSubmit()) submit(job, editor);
       return;
     }
     job.phase = 'posted';
-    const response = conversation.findResponse(question, job.rows);
+    const response = conversation.findResponse(question);
     if (response) updateResponse(job, response);
   }
 
@@ -149,7 +148,6 @@ export function observeWebChat(
       'type',
       'title',
       'data-testid',
-      'data-hatch-markdown-streaming',
       'data-message-id',
       'hidden',
       'disabled',
@@ -178,7 +176,7 @@ export function observeWebChat(
         return;
       }
 
-      active = { ...event, rows: site.captureRows?.(), phase: 'filling', text: '' };
+      active = { ...event, phase: 'filling', text: '' };
       fill(editor, event.prompt);
       // Let the page process input and render its send control before clicking.
       setTimeout(() => {

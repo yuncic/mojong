@@ -4,7 +4,7 @@ const storageKey = 'garden.picks';
 const legacyKey = (member: Member) => `garden.character.${member}`;
 const keys = [storageKey, ...members.map(legacyKey)];
 
-// 이전 버전은 한 번 선택해도 네 기본값을 함께 저장했다.
+// 이전 버전은 한 번 선택해도 모든 기본값을 함께 저장했다.
 // 기본값과 같은 이전 기록은 임시 표시로 두고, 직접 바꾼 값만 유지한다.
 export function readPicks(raw: Record<string, unknown>): Picks {
   const saved = raw[storageKey];
