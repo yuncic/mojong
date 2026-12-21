@@ -2,6 +2,7 @@ import type { Composer } from './useComposer';
 import type { Member, Room, RoomCommand } from '@/shared/protocol';
 import type { Roster } from './roster';
 
+import { ImagePreview } from './ImagePreview';
 import { MentionInput } from './MentionInput';
 import styles from './ChatRoom.module.css';
 
@@ -139,6 +140,7 @@ export function ChatComposer({
         <MentionShortcuts roster={roster} selected={plan.draft.selected} mention={mention} />
       )}
       <form
+        onPaste={composer.attachment.paste}
         onSubmit={(event) => {
           event.preventDefault();
           if (online) submit();
@@ -167,6 +169,16 @@ export function ChatComposer({
             전체 중단
           </button>
         )}
+        <ImagePreview attachment={composer.attachment} />
+        {composer.attachment.image && (
+          <small>
+            {discussion
+              ? '토론 중에는 이미지를 보낼 수 없어요. 이미지를 제거하거나 토론을 마쳐 주세요.'
+              : !plan.draft.prompt
+                ? '질문이 없으면 “이 이미지를 설명해 줘.”로 보내요.'
+                : '이번 질문에만 이미지를 첨부해요.'}
+          </small>
+        )}
         <div className={styles.composer}>
           <MentionInput
             input={input}
@@ -176,7 +188,7 @@ export function ChatComposer({
             message={message}
             setMessage={setMessage}
           />
-          <button type="submit" disabled={!online || !plan.command}>
+          <button type="submit" disabled={!online || !composer.canSubmit}>
             {plan.mode === 'debate' ? '토론 시작' : '보내기'}
           </button>
         </div>

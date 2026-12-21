@@ -1,3 +1,4 @@
+import type { ImageAttachment } from '@/shared/image';
 import type { Room, RoomCommand } from '@/shared/protocol';
 import { nextPendingLength, wantsDebate } from './debate';
 import { readDraft, routeDraft } from './mentions';
@@ -26,16 +27,25 @@ function joinDiscussion(room: Room, discussion: NonNullable<Room['discussion']>,
   return { mode: 'join', hint: hint(), command } as const;
 }
 
-export function planSubmission(room: Room, roster: Roster, message: string, options: ReplyOptions) {
+export function planSubmission(
+  room: Room,
+  roster: Roster,
+  message: string,
+  options: ReplyOptions,
+  image?: ImageAttachment,
+) {
   const { connected, ready, names } = roster;
   const draft = readDraft(message, names);
   if (room.discussion) return { draft, ...joinDiscussion(room, room.discussion, message.trim()) };
 
-  const route = routeDraft(draft, connected);
+  const route = routeDraft(
+    image && !draft.prompt ? { ...draft, prompt: '이 이미지를 설명해 줘.' } : draft,
+    connected,
+  );
   const { prompt, selected, invalid } = draft;
   const singleTarget = selected.length === 1;
   const groupRequest = !singleTarget || /^너[네희]끼리/.test(prompt);
-  if (!invalid && groupRequest && wantsDebate(prompt)) {
+  if (!image && !invalid && groupRequest && wantsDebate(prompt)) {
     const speakers = selected.length > 1 ? selected : connected;
     const canStart =
       route &&
@@ -55,7 +65,7 @@ export function planSubmission(room: Room, roster: Roster, message: string, opti
   const pairReady = !room.busy && ready.includes('A') && ready.includes('B');
   const invalidTarget = invalid || selected.some((member) => !connected.includes(member));
   const broadcast =
-    Boolean(message.trim()) && !invalid && selected.length === 0 && connected.length > 0;
+    Boolean(image || message.trim()) && !invalid && selected.length === 0 && connected.length > 0;
   let command: RoomCommand | undefined;
   if (
     !room.progress &&
@@ -66,6 +76,7 @@ export function planSubmission(room: Room, roster: Roster, message: string, opti
     command = {
       type: 'ask',
       message: route.message,
+      image,
       share: options.share === room.latest?.id ? options.share : undefined,
       follow: alternating ? options.instruction : '',
       rounds: alternating ? options.rounds : 0,

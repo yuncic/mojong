@@ -1,6 +1,9 @@
 // Background tabs can stop painting tokens while the site continues populating the DOM.
 // Only serialize known answer elements. An unfinished widget must not end the turn.
-export function readMarkdownResponse(response: HTMLElement): string | undefined {
+export function readMarkdownResponse(
+  response: HTMLElement,
+  skipBlock?: (block: Element) => boolean,
+): string | undefined {
   let complete = true;
 
   function children(element: Element): string {
@@ -36,13 +39,14 @@ export function readMarkdownResponse(response: HTMLElement): string | undefined 
     if (!(node instanceof Element)) return '';
     if (
       node.matches(
-        'button,[role=button],gem-icon-button,gem-popover,mat-icon,[hidden],[aria-hidden=true],script,style',
+        'button,[role=button],gem-icon-button,gem-popover,source-footnote,sources-carousel-inline,mat-icon,[hidden],[aria-hidden=true],script,style',
       )
     )
       return '';
     switch (node.localName) {
       case 'table-block':
       case 'code-block': {
+        if (skipBlock?.(node)) return '';
         const selector = node.localName === 'table-block' ? 'table' : 'pre';
         const blocks = node.querySelectorAll(selector);
         if (blocks.length !== 1 || !blocks[0]) {

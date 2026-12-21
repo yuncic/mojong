@@ -1,0 +1,27 @@
+.preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  margin: 6px 0;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--mist);
+  color: var(--ink);
+  font-size: 13px;
+}
+.preview img {
+  width: 64px;
+  height: 54px;
+  object-fit: contain;
+  border-radius: 9px;
+  background: white;
+}
+.preview button[aria-label] {
+  padding: 0;
+  width: 30px;
+  height: 30px;
+  font-size: 18px;
+  color: var(--leaf);
+  background: white;
+}

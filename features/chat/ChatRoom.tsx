@@ -20,6 +20,15 @@ export default function ChatRoom({ fullPage = false }: { fullPage?: boolean }) {
 
   return (
     <main className={fullPage ? `${styles.panel} ${styles.page}` : styles.panel}>
+      {composer.attachment.dragging && (
+        <div className={styles.dropZone} role="status">
+          <div>
+            <span aria-hidden="true">🌱</span>
+            <strong>이미지를 여기에 놓아주세요</strong>
+            <small>PNG, JPEG, WebP 한 장 (최대 5MB)</small>
+          </div>
+        </div>
+      )}
       <RoomHeader fullPage={fullPage} />
       <Participants
         roster={roster}

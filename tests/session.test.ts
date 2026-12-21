@@ -131,3 +131,20 @@ test('Claude는 단순 지연으로 전환하지 않고 생성 종료 후에도 
   expect(session.claimRefresh(id, 42)).toBeUndefined();
   session.stopAll('종료');
 });
+
+test('이미지는 선택한 첫 턴에만 보내고 기록과 자동 후속 질문에는 포함하지 않는다', () => {
+  const { session, first, second, latest } = setup();
+  session.stopAll('종료');
+  Object.assign(first.tab, { supportsImages: true });
+  const image = { type: 'image/png', base64: 'YWJj' } as const;
+  session.dispatch({ type: 'ask', message: '@A 무슨 색?', follow: '다른 의견', rounds: 1, image });
+  const request = first.messages.at(-1);
+  if (request?.type !== 'start') throw new Error('첫 질문 전송 실패');
+  expect(request.image).toEqual(image);
+  expect(JSON.stringify(latest())).not.toContain(image.base64);
+  session.receive(first.tab, { type: 'snapshot', id: request.id, text: '초록' });
+  session.receive(first.tab, { type: 'done', id: request.id });
+  expect(second.messages).toHaveLength(1);
+  expect(second.messages[0]).not.toHaveProperty('image');
+  session.stopAll('종료');
+});

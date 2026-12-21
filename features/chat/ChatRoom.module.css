@@ -445,3 +445,33 @@ body {
   padding: 5px 9px;
   font-weight: 600;
 }
+
+.dropZone {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(238 245 235 / 90%);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+  text-align: center;
+}
+.dropZone::before {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 2px dashed var(--leaf);
+  border-radius: 22px;
+}
+.dropZone span {
+  display: block;
+  font-size: 42px;
+}
+.dropZone strong {
+  display: block;
+  font-size: clamp(16px, 4vw, 22px);
+  color: var(--leaf);
+  margin: 8px 0;
+}

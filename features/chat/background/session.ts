@@ -1,3 +1,4 @@
+import type { ImageAttachment } from '@/shared/image';
 import type { History } from './history';
 import { memberNames } from '@/shared/memberNames';
 import {
@@ -22,6 +23,7 @@ import { accept, next, relayPrompt, start, type Turn } from '@/features/chat/tur
 export type ChatTab = {
   id?: number;
   waitsForStop?: boolean;
+  supportsImages?: boolean;
   send: (message: TabRequest) => void;
 };
 
@@ -144,7 +146,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     return Boolean(connection && tabs.get(connection)?.peer?.ready && !jobs.has(member));
   }
 
-  function run(turn: Turn) {
+  function run(turn: Turn, image?: ImageAttachment) {
     const member = turn.member;
     const connection = debate ? debate.connections.get(member) : select(member);
     const peer = connection && tabs.get(connection)?.peer;
@@ -158,7 +160,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     state.rows.push(row);
     const timer = setTimeout(() => stop(member, '응답 시간 초과'), 120000);
     jobs.set(member, { row, turn, timer, connection });
-    connection.send({ type: 'start', id: turn.id, prompt: turn.prompt });
+    connection.send({ type: 'start', id: turn.id, prompt: turn.prompt, ...(image && { image }) });
     render();
   }
 
@@ -254,7 +256,13 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       render();
       return;
     }
-    if (event.type === 'failed') return stop(member, '탭에서 전송 또는 답변 확인 실패');
+    if (event.type === 'failed')
+      return stop(
+        member,
+        event.attachment
+          ? '이미지 첨부 실패. AI 탭에서 첨부 상태를 확인해 주세요.'
+          : '탭에서 전송 또는 답변 확인 실패',
+      );
     if (event.type === 'snapshot' || event.type === 'delta') {
       const text = event.type === 'snapshot' ? event.text : turn.answer + event.text;
       if (text.length > 3500) return stop(member, '응답 길이 초과');
@@ -317,6 +325,10 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     const parsedMessage = parseMessage(event.message);
     if (!parsedMessage) return;
     const { targets, prompt } = parsedMessage;
+    if (event.image && targets.some((member) => !select(member)?.supportsImages)) {
+      notify('이미지는 실제 AI 웹 탭에만 보낼 수 있어요.');
+      return;
+    }
     const rounds = event.rounds ?? (event.follow ? 1 : 0);
     if (event.share && event.share !== state.latest?.id) {
       state.notice = '직전 답변이 바뀌었어요. 다시 선택해 주세요.';
@@ -335,7 +347,10 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     const names = memberNames(state.peers);
     state.rows.push({
       name: '나',
-      text: [...targets.map((id) => `@${names[id]}`), prompt].join(' '),
+      text: [
+        ...targets.map((id) => `@${names[id]}`),
+        event.image ? `[이미지] ${prompt}` : prompt,
+      ].join(' '),
     });
     const question = event.share ? relayPrompt(lastAnswer, prompt) : prompt;
     for (const member of targets) {
@@ -346,6 +361,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
           event.follow || '앞 답변의 핵심에 대해 다른 의견이나 보완점을 짧게 제시해 줘.',
           rounds,
         ),
+        event.image,
       );
     }
   }
