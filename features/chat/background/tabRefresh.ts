@@ -2,7 +2,7 @@
 export async function revealStalledTab(
   roomId: number,
   targetId: number,
-  claim: () => boolean,
+  claim: () => { confirm(): void; release(): void } | undefined,
   isRoom: () => boolean,
 ) {
   const target = await browser.tabs.get(targetId);
@@ -20,8 +20,16 @@ export async function revealStalledTab(
   try {
     const window = await browser.windows.get(windowId, { populate: true });
     const current = window.tabs?.find((tab) => tab.active);
-    if (!window.focused || current?.id !== roomId || interrupted || !isRoom() || !claim()) return;
-    await browser.tabs.update(targetId, { active: true });
+    if (!window.focused || current?.id !== roomId || interrupted || !isRoom()) return;
+    const attempt = claim();
+    if (!attempt) return;
+    try {
+      await browser.tabs.update(targetId, { active: true });
+    } catch (error) {
+      attempt.release();
+      throw error;
+    }
+    attempt.confirm();
     await new Promise((resolve) => setTimeout(resolve, 1200));
     const after = await browser.windows.get(windowId, { populate: true });
     const original = after.tabs?.find((tab) => tab.id === roomId);

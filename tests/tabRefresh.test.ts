@@ -37,6 +37,10 @@ const controls = vi.hoisted(() => {
 
 vi.mock('wxt/browser', () => ({ browser: controls.browser }));
 
+function createAttempt() {
+  return { confirm: vi.fn(), release: vi.fn() };
+}
+
 afterEach(() => {
   vi.useRealTimers();
   controls.reset();
@@ -46,7 +50,7 @@ afterEach(() => {
 
 test('모종이 선택되지 않았다면 Claude로 전환하지 않는다', async () => {
   await controls.update(3);
-  const claim = vi.fn(() => true);
+  const claim = vi.fn(createAttempt);
   await revealStalledTab(1, 2, claim, () => true);
   expect(claim).not.toHaveBeenCalled();
   expect(controls.update).toHaveBeenCalledTimes(1);
@@ -54,12 +58,7 @@ test('모종이 선택되지 않았다면 Claude로 전환하지 않는다', asy
 
 test('전환 도중 다른 탭을 선택했다가 Claude로 돌아와도 모종으로 끌어오지 않는다', async () => {
   vi.useFakeTimers();
-  const pending = revealStalledTab(
-    1,
-    2,
-    () => true,
-    () => true,
-  );
+  const pending = revealStalledTab(1, 2, createAttempt, () => true);
   await vi.advanceTimersByTimeAsync(100);
   expect(controls.update).toHaveBeenCalledWith(2, { active: true });
   await controls.update(3);
@@ -71,13 +70,54 @@ test('전환 도중 다른 탭을 선택했다가 Claude로 돌아와도 모종�
 
 test('별도 조작이 없으면 Claude를 표시한 뒤 원래 탭으로 돌아온다', async () => {
   vi.useFakeTimers();
+  const pending = revealStalledTab(1, 2, createAttempt, () => true);
+  await vi.runAllTimersAsync();
+  await pending;
+  expect(controls.update.mock.calls.map(([id]) => id)).toEqual([2, 1]);
+});
+
+test('Claude 전환에 실패하면 예약을 해제하고 다음 요청에서 다시 시도한다', async () => {
+  vi.useFakeTimers();
+  const first = createAttempt();
+  controls.update.mockRejectedValueOnce(new Error('전환 실패'));
+  await expect(
+    revealStalledTab(
+      1,
+      2,
+      () => first,
+      () => true,
+    ),
+  ).rejects.toThrow('전환 실패');
+  expect(first.release).toHaveBeenCalledTimes(1);
+  expect(first.confirm).not.toHaveBeenCalled();
+  expect(controls.changes.size).toBe(0);
+  const retry = createAttempt();
   const pending = revealStalledTab(
     1,
     2,
-    () => true,
+    () => retry,
     () => true,
   );
   await vi.runAllTimersAsync();
   await pending;
-  expect(controls.update.mock.calls.map(([id]) => id)).toEqual([2, 1]);
+  expect(retry.confirm).toHaveBeenCalledTimes(1);
+  expect(controls.update.mock.calls.map(([id]) => id)).toEqual([2, 2, 1]);
+});
+
+test('모종으로 복귀할 때만 실패하면 이미 표시한 Claude 탭을 다시 열지 않는다', async () => {
+  vi.useFakeTimers();
+  const attempt = createAttempt();
+  const pending = revealStalledTab(
+    1,
+    2,
+    () => attempt,
+    () => true,
+  );
+  await vi.advanceTimersByTimeAsync(100);
+  expect(attempt.confirm).toHaveBeenCalledTimes(1);
+  controls.update.mockRejectedValueOnce(new Error('복귀 실패'));
+  const result = expect(pending).rejects.toThrow('복귀 실패');
+  await vi.runAllTimersAsync();
+  await result;
+  expect(attempt.release).not.toHaveBeenCalled();
 });

@@ -30,8 +30,7 @@ type Peer = NonNullable<Room['peers'][string]>;
 type Job = {
   turn: Turn;
   delayed?: boolean;
-  revealed?: boolean;
-
+  revealState?: 'pending' | 'shown';
   canReveal?: boolean;
   connection: ChatTab;
   row: Room['rows'][number];
@@ -74,7 +73,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
 
   function stalledJob() {
     for (const [member, job] of jobs) {
-      if (!job.delayed || job.revealed || !job.connection.waitsForStop) continue;
+      if (!job.delayed || job.revealState === 'shown' || !job.connection.waitsForStop) continue;
       if (member === 'C' && job.canReveal) return job;
     }
   }
@@ -86,10 +85,18 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
 
   function claimRefresh(id: string, tabId: number) {
     const job = stalledJob();
-    if (!job || job.turn.id !== id || job.connection.id !== tabId) return false;
-    job.revealed = true;
-    render();
-    return true;
+    if (!job || job.turn.id !== id || job.connection.id !== tabId || job.revealState) return;
+    // Keep stalledTurnId stable so a failure waits for focus instead of immediately retrying.
+    job.revealState = 'pending';
+    return {
+      confirm() {
+        job.revealState = 'shown';
+        if (jobs.get(job.turn.member) === job) render();
+      },
+      release() {
+        delete job.revealState;
+      },
+    };
   }
 
   function render() {
