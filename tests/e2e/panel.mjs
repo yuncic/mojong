@@ -117,10 +117,22 @@ try {
     assert.equal(await list.count(), 0);
     await input.fill('@unknown hello');
     assert(await page.getByRole('button', { name: '보내기', exact: true }).isDisabled());
+    await input.fill('첫 줄');
+    await input.press('Shift+Enter');
+    await page.keyboard.insertText('둘째 줄');
+    assert.equal(await input.inputValue(), '첫 줄\n둘째 줄');
     await input.fill('오늘 뭐 해?');
     await page.getByText('전체 4명에게 보내기').waitFor();
     await input.fill('');
   }
+  const message = tab.getByLabel('메시지', { exact: true });
+  await message.fill('@ChatGPT 첫 줄');
+  await message.press('Shift+Enter');
+  await tab.keyboard.insertText('둘째 줄');
+  await message.press('Enter');
+  assert.equal(await message.inputValue(), '');
+  const chat = ctx.pages().find((page) => page.url() === 'https://chatgpt.com/');
+  await chat.waitForFunction(() => document.querySelector('textarea').value === '첫 줄\n둘째 줄');
   console.log('keyboard, mouse, multiple mentions and all passed');
   console.log('shared garden, 4 connected fixtures, free defaults, mention passed');
   console.log('separate window, reuse and original panel passed');

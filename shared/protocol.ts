@@ -18,7 +18,7 @@ export function identify(url?: string) {
 const id = z.string().uuid();
 const text = z.string().min(1).max(4096);
 export function parseMessage(message: string) {
-  const match = /^(@[ABCD](?: +@[ABCD]){0,3}) +(?!@[A-Z](?: |$))(\S.*)$/.exec(message.trim());
+  const match = /^(@[ABCD](?: +@[ABCD]){0,3}) +(?!@[A-Z](?: |$))(\S.*)$/s.exec(message.trim());
   if (!match) return;
   const targets = match[1]!.split(/ +/).map((token) => token[1] as Member);
   if (new Set(targets).size !== targets.length) return;

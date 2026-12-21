@@ -5,7 +5,7 @@ import { mentionAt } from './mentions';
 import styles from './MentionInput.module.css';
 
 type Props = {
-  input: RefObject<HTMLInputElement | null>;
+  input: RefObject<HTMLTextAreaElement | null>;
   names: Names;
   ready: Member[];
   live: boolean;
@@ -20,14 +20,14 @@ export function MentionInput({ input, names, ready, live, message, setMessage }:
   const token = live || cursor === null ? undefined : mentionAt(message, cursor, names, ready);
   const options = token?.options ?? [];
   const current = options[index] ?? options[0];
-  function track(el: HTMLInputElement) {
+  function track(el: HTMLTextAreaElement) {
     setCursor(el.selectionStart === el.selectionEnd ? el.selectionStart : null);
     setIndex(0);
   }
   function choose(id: Member) {
     if (!token) return;
     const prefix = `${token.before}@${names[id]} `;
-    const next = prefix + token.after.trimStart();
+    const next = prefix + token.after.replace(/^[ \t]+/, '');
     if (next.length > 512) return;
     setMessage(next);
     setCursor(null);
@@ -38,7 +38,8 @@ export function MentionInput({ input, names, ready, live, message, setMessage }:
   }
   return (
     <>
-      <input
+      <textarea
+        rows={1}
         ref={input}
         role="combobox"
         aria-label="메시지"
@@ -61,6 +62,13 @@ export function MentionInput({ input, names, ready, live, message, setMessage }:
         onBlur={() => setCursor(null)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (e.key === 'Enter') {
+            if (e.shiftKey) return;
+            e.preventDefault();
+            if (current) choose(current);
+            else e.currentTarget.form?.requestSubmit();
+            return;
+          }
           if (!token) return;
           if (e.key === 'Escape') {
             e.preventDefault();
@@ -74,7 +82,7 @@ export function MentionInput({ input, names, ready, live, message, setMessage }:
               (options.indexOf(current) + (e.key === 'ArrowDown' ? 1 : -1) + options.length) %
                 options.length,
             );
-          } else if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
+          } else if (e.key === 'Tab' && !e.shiftKey) {
             e.preventDefault();
             choose(current);
           }

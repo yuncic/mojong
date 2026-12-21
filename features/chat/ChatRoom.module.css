@@ -44,7 +44,8 @@ body {
   margin-left: auto;
 }
 .panel button,
-.panel input {
+.panel input,
+.panel textarea {
   font: inherit;
   cursor: pointer;
   border: 1px solid #d9e4d5;
@@ -119,7 +120,8 @@ body {
   color: white;
   padding-inline: 14px;
 }
-.panel form div input {
+.panel form div input,
+.panel .composer textarea {
   flex: 1;
   min-width: 0;
   cursor: text;
@@ -323,7 +325,12 @@ body {
 .page .composer:focus-within {
   border-color: var(--leaf);
 }
-.page .composer input {
+.composer textarea {
+  field-sizing: content;
+  max-height: 6lh;
+  resize: none;
+}
+.page .composer textarea {
   font-size: 16px;
   border: 0;
   outline: none;

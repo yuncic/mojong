@@ -17,7 +17,7 @@ export function readDraft(text: string, names: Names) {
       const id = lookup(token, names);
       if (!id || selected.includes(id)) invalid = true;
       else selected.push(id);
-      return '';
+      return _space === '\n' ? '\n' : '';
     })
     .trim();
   return { selected, prompt, invalid };

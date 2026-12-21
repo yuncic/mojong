@@ -160,7 +160,7 @@ try {
         const v = window.lab.view;
         function fill(label, value) {
           const input = v.document.querySelector('[aria-label="' + label + '"]');
-          Object.getOwnPropertyDescriptor(v.HTMLInputElement.prototype, 'value').set.call(
+          Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set.call(
             input,
             value,
           );

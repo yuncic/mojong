@@ -15,7 +15,7 @@ export function useComposer(
     rounds: 1,
     instruction: '',
   });
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   const plan = planSubmission(state, roster, message, options);
 

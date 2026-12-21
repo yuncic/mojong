@@ -141,7 +141,7 @@ export function ChatComposer({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          submit();
+          if (online) submit();
         }}
       >
         <MessageOptions
