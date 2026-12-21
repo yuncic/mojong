@@ -1,3 +1,5 @@
+import type { ImageAttachment } from '@/shared/image';
+import { attachedPreview, hasAttachment, pasteImage } from './web/attachment';
 import { watchHiddenTurn } from './web/hiddenTurn';
 import { fill, sendButton } from './composer';
 import { composerPending, type TabReply, type TabRequest } from '@/shared/protocol';
@@ -10,9 +12,16 @@ import { draftWarning, trackConversation } from './web/conversation';
 type Job = {
   id: string;
   prompt: string;
-  phase: 'filling' | 'ready' | 'clicked' | 'posted';
+  attachment?: {
+    timer: ReturnType<typeof setTimeout>;
+    fileName: string;
+    preview?: Element;
+    stableSince?: number;
+  };
+  phase: 'attaching' | 'filling' | 'ready' | 'clicked' | 'posted';
   text: string;
 
+  imageSentFrom?: string;
   sawStop?: boolean;
   awaitingPaint?: boolean;
   hint?: ReturnType<typeof watchHiddenTurn>;
@@ -32,6 +41,7 @@ export function observeWebChat(
     if (cancellation) return '중단 확인 중';
     if (stopButton()) return waitingForComposer ? composerPending : '응답 진행 중';
     waitingForComposer = false;
+    if (editor && hasAttachment(site, editor)) return '탭에 첨부 파일 있음';
     return conversation.reason(editor);
   }
   let prior: string | undefined;
@@ -64,9 +74,14 @@ export function observeWebChat(
   }
   function cancel(job: Job) {
     resetSettle();
+    clearTimeout(job.attachment?.timer);
     job.hint?.dispose();
     active = undefined;
     prior = undefined;
+    if (job.phase === 'attaching') {
+      inspect();
+      return;
+    }
     if (job.phase === 'filling' || job.phase === 'ready') {
       const editor = visible(site.editor);
       if (editor && readEditor(site, editor).trim() === job.prompt.trim()) fill(editor, '');
@@ -106,7 +121,7 @@ export function observeWebChat(
       }
       return;
     }
-    if (job.phase === 'filling') return;
+    if (job.phase === 'attaching' || job.phase === 'filling') return;
     if (job.phase === 'clicked' || job.phase === 'posted') {
       const generating = Boolean(stopButton());
       if (generating) job.sawStop = true;
@@ -134,20 +149,102 @@ export function observeWebChat(
     updateResponse(job, response);
   }
 
+  function failAttachment(job: Job) {
+    emit({ type: 'failed', id: job.id, attachment: true });
+    cancel(job);
+  }
+
+  function startFilling(job: Job, editor: HTMLElement) {
+    job.phase = 'filling';
+    fill(editor, job.prompt);
+    setTimeout(() => {
+      if (active !== job) return;
+      job.phase = 'ready';
+      inspect();
+    }, 80);
+    setTimeout(() => {
+      if (active === job && job.phase !== 'posted') emit({ type: 'waiting', id: job.id });
+    }, 4000);
+  }
+
+  function attach(job: Job, editor: HTMLElement, image: ImageAttachment) {
+    const deadline = Date.now() + 60_000;
+    function check() {
+      if (active !== job || !job.attachment) return;
+      if (Date.now() >= deadline) return failAttachment(job);
+      const current = visible(site.editor);
+      if (job.phase !== 'attaching') {
+        job.attachment.timer = setTimeout(check, 200);
+        inspect();
+        return;
+      }
+      if (current && normalize(readEditor(site, current))) return failAttachment(job);
+      const preview = current && attachedPreview(site, current, job.attachment.fileName);
+      if (preview !== job.attachment.preview) {
+        job.attachment.preview = preview;
+        job.attachment.stableSince = Date.now();
+      }
+      if (
+        current &&
+        preview &&
+        job.attachment.stableSince &&
+        Date.now() - job.attachment.stableSince >= 400
+      ) {
+        if (!conversation.canSubmit()) return failAttachment(job);
+        startFilling(job, current);
+      }
+      job.attachment.timer = setTimeout(check, 200);
+    }
+    try {
+      const fileName = pasteImage(site, editor, image);
+      job.attachment = { fileName, timer: setTimeout(check, 200) };
+    } catch {
+      failAttachment(job);
+    }
+  }
+
   function submit(job: Job, editor: HTMLElement) {
     const draft = normalize(readEditor(site, editor));
     if (!draft) return;
     if (draft !== normalize(job.prompt)) {
+      clearTimeout(job.attachment?.timer);
       job.hint?.dispose();
       active = undefined;
       emit({ type: 'failed', id: job.id });
       inspect();
       return;
     }
+    if (job.attachment) {
+      if (
+        !job.attachment.preview ||
+        attachedPreview(site, editor, job.attachment.fileName) !== job.attachment.preview
+      )
+        return;
+    } else if (hasAttachment(site, editor)) return failAttachment(job);
     const send = sendButton(editor);
     if (!send) return;
+    if (model === 'claude' && job.attachment) {
+      job.imageSentFrom = location.pathname;
+      job.hint?.restart();
+    }
+    clearTimeout(job.attachment?.timer);
+    job.attachment = undefined;
     job.phase = 'clicked';
     send.click();
+  }
+
+  // Claude may open the chat without rendering the question or even the stop button.
+  function needsClaudeRefresh(job: Job) {
+    if (model !== 'claude' || stopButton()) return false;
+    if (job.awaitingPaint) return true;
+    if (!job.imageSentFrom || job.text) return false;
+    const openedChat =
+      job.phase === 'clicked' &&
+      job.imageSentFrom === '/new' &&
+      /^\/chat\/[^/]+$/.test(location.pathname);
+    if (!openedChat && job.phase !== 'posted') return false;
+    const editor = visible(site.editor);
+    return Boolean(editor && !normalize(readEditor(site, editor)) && !hasAttachment(site, editor));
   }
 
   function updateResponse(job: Job, response: HTMLElement) {
@@ -238,29 +335,25 @@ export function observeWebChat(
       }
 
       clearDraftCheck();
-      active = { ...event, phase: 'filling', text: '' };
+      active = {
+        id: event.id,
+        prompt: event.prompt,
+        phase: event.image ? 'attaching' : 'filling',
+        text: '',
+      };
       active.hint = watchHiddenTurn(document, (delayed) => {
-        const canReveal =
-          model === 'claude' && delayed && active?.awaitingPaint === true && !stopButton();
+        if (active?.id !== event.id) return;
+        const canReveal = delayed && needsClaudeRefresh(active);
         emit({ type: 'tabDelay', id: event.id, delayed, canReveal });
       });
-      fill(editor, event.prompt);
-      // Let the page process input and render its send control before clicking.
-      setTimeout(() => {
-        if (active?.id !== event.id) return;
-        active.phase = 'ready';
-        inspect();
-      }, 80);
-      setTimeout(() => {
-        if (active?.id === event.id && active.phase !== 'posted') {
-          emit({ type: 'waiting', id: event.id });
-        }
-      }, 4000);
+      if (event.image) attach(active, editor, event.image);
+      else startFilling(active, editor);
     },
     disconnect() {
       resetSettle();
       cancellation?.dispose();
       cancellation = undefined;
+      clearTimeout(active?.attachment?.timer);
       active?.hint?.dispose();
       clearDraftCheck();
       observer.disconnect();

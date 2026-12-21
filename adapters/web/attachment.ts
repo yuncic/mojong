@@ -1,0 +1,116 @@
+import type { ImageAttachment } from '@/shared/image';
+import { sendButton } from '../composer';
+import type { Site } from './dom';
+
+const composers = {
+  chatgpt: 'form, [data-testid="composer"]',
+  gemini: 'input-area-v2, form',
+  claude: 'form, [data-testid="chat-input-container"], fieldset',
+};
+
+const cards = {
+  gemini: 'uploader-file-preview',
+  claude: '[data-testid="file-thumbnail"]',
+};
+
+const previews = [
+  'img[src^="blob:"]',
+  'img[src^="data:image/"]',
+  'img[alt*="mojong-"]',
+  '[data-testid*="attachment"] img',
+  '[data-testid*="file-thumbnail"] img',
+  'uploader-file-preview img',
+  'file-preview img',
+  'image-preview img',
+].join(',');
+const removal = [
+  '[data-testid*="remove-file"]',
+  '[data-testid*="remove-attachment"]',
+  '[aria-label*="Remove file" i]',
+  '[aria-label*="Remove image" i]',
+  '[aria-label*="Remove attachment" i]',
+  '[aria-label*="파일 삭제"]',
+  '[aria-label*="첨부파일 삭제"]',
+  '[aria-label*="이미지 삭제"]',
+].join(',');
+const busy =
+  '[aria-busy=true], [role=progressbar], progress, mat-progress-spinner, [data-uploading=true]';
+
+function composer(site: Site, editor: HTMLElement) {
+  return editor.closest(composers[site.model]) ?? editor.parentElement?.parentElement;
+}
+
+export function hasAttachment(site: Site, editor: HTMLElement) {
+  const root = composer(site, editor);
+  if (!root) return false;
+  return Boolean(
+    (site.model !== 'chatgpt' && root.querySelector(cards[site.model])) ||
+    root.querySelector(removal) ||
+    root.querySelector(previews) ||
+    Array.from(root.querySelectorAll<HTMLInputElement>('input[type=file]')).some(
+      (input) => input.files?.length,
+    ),
+  );
+}
+
+export function pasteImage(site: Site, editor: HTMLElement, image: ImageAttachment) {
+  const bytes = Uint8Array.from(atob(image.base64), (char) => char.charCodeAt(0));
+  const extension = image.type.split('/')[1];
+  const file = new File([bytes], `mojong-${crypto.randomUUID()}.${extension}`, {
+    type: image.type,
+  });
+  const transfer = new DataTransfer();
+  transfer.items.add(file);
+  if (site.model === 'claude') {
+    const input = document.querySelector<HTMLInputElement>(
+      'input[type=file][data-testid="file-upload"]',
+    );
+    if (input) {
+      if (input.disabled || input.files?.length) throw new Error('첨부 입력창을 사용할 수 없어요.');
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return file.name;
+    }
+  }
+  editor.dispatchEvent(
+    new ClipboardEvent('paste', {
+      clipboardData: transfer,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    }),
+  );
+  return file.name;
+}
+
+// Background tabs may mount the attachment card long before painting its thumbnail.
+export function attachedPreview(site: Site, editor: HTMLElement, fileName: string) {
+  const root = composer(site, editor);
+  if (
+    !root ||
+    root.matches(busy) ||
+    root.querySelector(busy) ||
+    root.querySelector('[role=alert]:not(:empty),[data-upload-error=true]')
+  )
+    return;
+  const images = root.querySelectorAll<HTMLImageElement>(previews);
+  if (site.model !== 'chatgpt') {
+    const entries = root.querySelectorAll(cards[site.model]);
+    const card = entries[0];
+    if (card) {
+      if (entries.length !== 1 || images.length > 1 || (images[0] && !card.contains(images[0])))
+        return;
+      if (site.model === 'claude' && !card.querySelector(`[aria-label*="${fileName}"]`)) return;
+      if (site.model === 'gemini' && !card.querySelector('gem-media-attachment')) return;
+      // Claude can keep complete=false even after decoding the image dimensions.
+      const image = images[0];
+      if (image?.complete && image.naturalWidth) return card;
+      if (!document.hidden || !sendButton(editor)) return;
+      if (image && !image.naturalWidth) return;
+      return card;
+    }
+  }
+  const image = images[0];
+  if (images.length !== 1 || !image?.complete || !image.naturalWidth) return;
+  return image;
+}
