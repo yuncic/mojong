@@ -84,7 +84,7 @@ try {
   await panel.getByText('43', { exact: true }).waitFor();
   await gemini.locator('.markdown').evaluate((node) => {
     node.innerHTML = [
-      '<p>시작</p><div style="visibility:hidden">',
+      '<p>시작<response-element><source-footnote><sup>mojong-123.png</sup></source-footnote></response-element><sources-carousel-inline><source-inline-chip>mojong-123.png</source-inline-chip></sources-carousel-inline></p><div style="visibility:hidden">',
       '<response-element><table-block><button>복사</button><table>',
       '<tr><th>수</th><th>제곱</th></tr><tr><td>7</td><td>49</td></tr>',
       '</table></table-block></response-element>',
@@ -115,6 +115,7 @@ try {
     .last()
     .evaluate((block) => block.remove());
   await panel.getByText('완료', { exact: true }).waitFor();
+  assert.equal(await panel.getByText(/mojong-123/).count(), 0);
   assert.equal(await panel.getByText('43', { exact: true }).count(), 0);
   const claudeText = await panel
     .getByText(/^Claude 응답/)
@@ -129,6 +130,41 @@ try {
   assert(answer.includes('2. 둘\n  - 하위\n3. 셋'));
   assert(answer.endsWith('끝'));
   assert.doesNotMatch(answer, /복사|실행|장식/);
+  assert(await panel.evaluate(async () => (await chrome.tabs.getCurrent()).active));
+  // A second text-only turn can include a hidden Python calculation before its answer.
+  await gemini.evaluate(() => {
+    document.querySelector('form').onsubmit = (event) => {
+      event.preventDefault();
+      const editor = document.querySelector('.ql-editor');
+      const question = document.createElement('user-query');
+      question.textContent = editor.innerText;
+      editor.replaceChildren();
+      document.querySelector('main').append(question);
+      question.insertAdjacentHTML(
+        'afterend',
+        '<model-response><message-content><div class="markdown" aria-busy="false">' +
+          '<response-element><code-block><div class="code-block" style="display:none">' +
+          '<pre><code>print(54+27)</code></pre><pre><code class="code-result-container">81</code></pre>' +
+          '</div></code-block></response-element></div></message-content>' +
+          '<message-actions><copy-button><button>Copy</button></copy-button></message-actions></model-response>',
+      );
+    };
+  });
+  await panel.getByLabel('메시지', { exact: true }).fill('@Gemini 54+27');
+  await panel.getByRole('button', { name: '보내기', exact: true }).click();
+  await gemini.locator('.code-result-container').waitFor({ state: 'attached' });
+  await panel.waitForTimeout(1100);
+  assert.equal(await panel.getByRole('button', { name: /@Gemini 응답 중/ }).count(), 1);
+  assert.equal(await panel.getByText(/print|81/).count(), 0);
+  await gemini
+    .locator('.markdown')
+    .last()
+    .evaluate((node) => {
+      node.insertAdjacentHTML('beforeend', '<p>81</p>');
+    });
+  await panel.getByText('81', { exact: true }).waitFor();
+  await panel.getByText('완료', { exact: true }).waitFor();
+  assert.equal(await panel.getByText(/print/).count(), 0);
   assert(await panel.evaluate(async () => (await chrome.tabs.getCurrent()).active));
   console.log('PASS inactive tab completion, streaming and changed partial text');
 } finally {

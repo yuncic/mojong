@@ -1,13 +1,23 @@
 import { visible, type Site } from './dom';
 import { readMarkdownResponse } from './markdownResponse';
 
+// Gemini can embed a hidden calculation and its output before the actual answer.
+function isHiddenCalculation(block: Element) {
+  if (!block.matches('code-block')) return false;
+  const container = block.querySelector(':scope > .code-block');
+  return Boolean(
+    container?.querySelector('pre code.code-result-container') &&
+    !container.getClientRects().length,
+  );
+}
+
 export const gemini: Site = {
   model: 'gemini',
   editor: '.ql-editor[contenteditable="true"], [contenteditable="true"][aria-label*="Gemini"]',
   question: 'user-query .query-text, user-query',
   response: 'model-response message-content, model-response .markdown',
   acceptsPartialQuestion: true,
-  readResponse: readMarkdownResponse,
+  readResponse: (response) => readMarkdownResponse(response, isHiddenCalculation),
   settleDelay: 600,
   hasCompleted(response) {
     // The action bar may have no layout box while Gemini is in the background.
