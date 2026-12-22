@@ -1,3 +1,4 @@
+import { failureCodes } from './deliveryFailure';
 import { messageLimit, followLimit, answerLimit, promptLimit } from './textLimits';
 import { webMembers, webSites } from './webSites';
 import { imageAttachment } from './image';
@@ -74,6 +75,7 @@ export const reply = z.discriminatedUnion('type', [
     error: z.string().max(120).optional(),
   }),
   z.object({ type: z.literal('waiting'), id }),
+  z.object({ type: z.literal('progress'), id, stage: z.enum(['clicked', 'posted']) }),
   z.object({
     type: z.literal('tabDelay'),
     id,
@@ -87,6 +89,7 @@ export const reply = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('failed'),
     id,
+    reason: z.enum(failureCodes).optional(),
     overflow: z.literal(true).optional(),
     attachment: z.literal(true).optional(),
   }),

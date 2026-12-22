@@ -216,3 +216,47 @@ test('긴 답변의 갱신을 모아서 표시하고 중단하면 예약된 화�
     vi.useRealTimers();
   }
 });
+
+test('다른 탭과 이전 요청의 오류를 무시하고 해당 요청에만 실패 이유를 표시한다', () => {
+  const { session, first, second, id, latest } = setup();
+  session.receive(first.tab, { type: 'waiting', id });
+  session.receive(second.tab, { type: 'failed', id, reason: 'login' });
+  session.receive(first.tab, { type: 'failed', id: crypto.randomUUID(), reason: 'login' });
+  expect(latest()?.busy).toBe(true);
+  session.receive(first.tab, { type: 'failed', id, reason: 'inputLength' });
+  expect(latest()?.rows.at(-1)?.text).toContain('입력 길이');
+  expect(latest()?.rows.at(-1)?.text).not.toContain('전송 확인 중');
+  expect(second.messages).toHaveLength(0);
+});
+
+test.each([
+  ['clicked', '중복 전송'],
+  ['posted', '답변 갱신'],
+] as const)('웹 전송 단계 %s에 맞춰 시간 초과를 안내한다', (stage, advice) => {
+  vi.useFakeTimers();
+  try {
+    const { session, first, id, latest } = setup();
+    Object.assign(first.tab, { waitsForStop: true });
+    session.receive(first.tab, { type: 'progress', id, stage });
+    vi.advanceTimersByTime(120000);
+    expect(latest()?.notice).toContain(advice);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('동시 전송에서 한 탭의 실패는 다른 탭의 답변을 중단하지 않는다', () => {
+  const { session, first, second, latest } = setup();
+  session.stopAll('종료');
+  session.dispatch({ type: 'ask', message: '@A @B 동시에', rounds: 0, follow: '' });
+  const a = first.messages.at(-1);
+  const b = second.messages.at(-1);
+  if (a?.type !== 'start' || b?.type !== 'start') throw new Error('동시 전송 실패');
+  session.receive(first.tab, { type: 'failed', id: a.id, reason: 'usageLimit' });
+  expect(latest()?.busy).toBe(true);
+  session.receive(second.tab, { type: 'snapshot', id: b.id, text: '정상 답변' });
+  session.receive(second.tab, { type: 'done', id: b.id });
+  expect(latest()?.rows.at(-2)?.text).toContain('사용량 제한');
+  expect(latest()?.rows.at(-1)?.text).toBe('정상 답변');
+  expect(latest()?.busy).toBe(false);
+});

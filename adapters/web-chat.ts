@@ -1,3 +1,4 @@
+import { watchFailures } from './web/failures';
 import { answerLimit } from '@/shared/textLimits';
 import type { ImageAttachment } from '@/shared/image';
 import { attachedPreview, hasAttachment, pasteImage } from './web/attachment';
@@ -11,6 +12,7 @@ import { waitForCancellation } from './web/cancellation';
 import { draftWarning, trackConversation } from './web/conversation';
 
 type Job = {
+  readFailure: ReturnType<typeof watchFailures>;
   id: string;
   prompt: string;
   attachment?: {
@@ -122,6 +124,12 @@ export function observeWebChat(
       }
       return;
     }
+    const failure = job.readFailure();
+    if (failure) {
+      emit({ type: 'failed', id: job.id, reason: failure });
+      cancel(job);
+      return;
+    }
     if (job.phase === 'attaching' || job.phase === 'filling') return;
     if (job.phase === 'clicked' || job.phase === 'posted') {
       const generating = Boolean(stopButton());
@@ -143,7 +151,10 @@ export function observeWebChat(
       if (job.phase === 'ready' && editor && conversation.canSubmit()) submit(job, editor);
       return;
     }
-    if (job.phase !== 'posted') job.hint?.restart();
+    if (job.phase !== 'posted') {
+      job.hint?.restart();
+      emit({ type: 'progress', id: job.id, stage: 'posted' });
+    }
     job.phase = 'posted';
     const response = conversation.findResponse(question);
     if (!response) return resetSettle();
@@ -206,12 +217,17 @@ export function observeWebChat(
 
   function submit(job: Job, editor: HTMLElement) {
     const draft = normalize(readEditor(site, editor));
+    if (!job.attachment && hasAttachment(site, editor)) {
+      emit({ type: 'failed', id: job.id, reason: 'unexpectedFile' });
+      cancel(job);
+      return;
+    }
     if (!draft) return;
     if (draft !== normalize(job.prompt)) {
       clearTimeout(job.attachment?.timer);
       job.hint?.dispose();
       active = undefined;
-      emit({ type: 'failed', id: job.id });
+      emit({ type: 'failed', id: job.id, reason: 'draftChanged' });
       inspect();
       return;
     }
@@ -221,7 +237,7 @@ export function observeWebChat(
         attachedPreview(site, editor, job.attachment.fileName) !== job.attachment.preview
       )
         return;
-    } else if (hasAttachment(site, editor)) return failAttachment(job);
+    }
     const send = sendButton(editor);
     if (!send) return;
     if (model === 'claude' && job.attachment) {
@@ -231,6 +247,7 @@ export function observeWebChat(
     clearTimeout(job.attachment?.timer);
     job.attachment = undefined;
     job.phase = 'clicked';
+    emit({ type: 'progress', id: job.id, stage: 'clicked' });
     send.click();
   }
 
@@ -306,9 +323,11 @@ export function observeWebChat(
       'type',
       'title',
       'data-testid',
-
       'data-message-id',
       'hidden',
+      'aria-hidden',
+      'role',
+      'style',
       'disabled',
       'aria-disabled',
       'aria-busy',
@@ -332,12 +351,17 @@ export function observeWebChat(
       }
       const editor = visible(site.editor);
       if (!editor || active || reason(editor)) {
-        emit({ type: 'failed', id: event.id });
+        emit({
+          type: 'failed',
+          id: event.id,
+          reason: !editor && visible('a[href*="/login"]') ? 'login' : 'notReady',
+        });
         return;
       }
 
       clearDraftCheck();
       active = {
+        readFailure: watchFailures(site),
         id: event.id,
         prompt: event.prompt,
         phase: event.image ? 'attaching' : 'filling',

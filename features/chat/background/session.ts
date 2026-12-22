@@ -1,3 +1,4 @@
+import { failureAdvice } from '@/shared/deliveryFailure';
 import { answerLimit, answerOverflow } from '@/shared/textLimits';
 import type { ImageAttachment } from '@/shared/image';
 import type { History } from './history';
@@ -31,6 +32,7 @@ export type ChatTab = {
 type ChatCommand = Exclude<RoomCommand, { type: 'ping' | 'openTab' | 'revealStalledTab' }>;
 type Peer = NonNullable<Room['peers'][string]>;
 type Job = {
+  stage?: 'clicked' | 'posted';
   turn: Turn;
   delayed?: boolean;
   revealState?: 'pending' | 'shown';
@@ -161,7 +163,14 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
   }
 
   function idleTimeout(member: Member) {
-    return setTimeout(() => stop(member, '응답 시간 초과'), 120_000);
+    return setTimeout(() => {
+      const job = jobs.get(member);
+      if (!job?.connection.waitsForStop) return stop(member, '응답 시간 초과');
+      let advice = failureAdvice.beforeClick;
+      if (job.stage === 'clicked') advice = failureAdvice.unconfirmed;
+      if (job.stage === 'posted' || job.turn.answer) advice = failureAdvice.responseTimeout;
+      stop(member, `${job.row.name} ${advice}`);
+    }, 120_000);
   }
 
   function run(turn: Turn, image?: ImageAttachment) {
@@ -269,11 +278,21 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       render();
       return;
     }
+    if (event.type === 'progress') {
+      job.stage = event.stage;
+      if (event.stage === 'posted' && !turn.answer) {
+        row.text = '';
+        render();
+      }
+      return;
+    }
     if (event.type === 'waiting') {
       if (!turn.answer) row.text = '전송 확인 중이에요.';
       render();
       return;
     }
+    if (event.type === 'failed' && event.reason)
+      return stop(member, `${row.name} ${failureAdvice[event.reason]}`);
     if (event.type === 'failed' && event.overflow) return stop(member, answerOverflow);
     if (event.type === 'failed')
       return stop(
