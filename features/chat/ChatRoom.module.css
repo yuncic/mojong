@@ -72,6 +72,7 @@ body {
   border-color: var(--leaf);
 }
 .panel [role='log'] {
+  container-type: inline-size;
   flex: 1;
   overflow: auto;
 }
@@ -97,6 +98,42 @@ body {
 }
 .panel article b {
   font-size: 12px;
+}
+.author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.author svg {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.panel article:has(.author) p {
+  width: fit-content;
+  box-sizing: border-box;
+  max-width: 100%;
+  background: var(--mist);
+  border-color: transparent;
+  border-radius: 16px;
+}
+@container (min-width: 560px) {
+  .panel article:has(.author) {
+    display: grid;
+    grid-template-columns: 124px minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: start;
+  }
+  .author {
+    min-height: 56px;
+  }
+  .author svg {
+    width: 38px;
+    height: 38px;
+  }
+  .author ~ small {
+    grid-column: 2;
+  }
 }
 .panel article p {
   white-space: pre-wrap;

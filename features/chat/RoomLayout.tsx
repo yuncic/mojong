@@ -1,9 +1,9 @@
-import { resolveChoices } from './garden/characters';
+import type { Choices, Picks } from './garden/characters';
 import { openRoom } from './openRoom';
 import { useState } from 'react';
 import type { Roster } from './roster';
 import { Plant } from './garden/Plant';
-import { CharacterButton, CharacterPicker, useCharacters } from './garden/CharacterPicker';
+import { CharacterButton, CharacterPicker } from './garden/CharacterPicker';
 import { Garden, EmptySlot, PlantedSlot } from './garden/Garden';
 import { type Member } from '@/shared/protocol';
 import styles from './ChatRoom.module.css';
@@ -59,6 +59,8 @@ export function RoomHeader({ fullPage }: Layout) {
 }
 
 type ParticipantsProps = Layout & {
+  picks: Picks;
+  choices: Choices;
   roster: Roster;
   mention: (targets: Member[]) => void;
   selected: Member[];
@@ -67,6 +69,8 @@ type ParticipantsProps = Layout & {
 };
 
 export function Participants({
+  picks,
+  choices,
   roster,
   mention,
   fullPage,
@@ -74,8 +78,6 @@ export function Participants({
   discussing,
   openTab,
 }: ParticipantsProps) {
-  const picks = useCharacters();
-  const choices = resolveChoices(picks);
   const [picker, setPicker] = useState<Member>();
   const { names, ready, connected, participants } = roster;
   return (
