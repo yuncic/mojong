@@ -183,7 +183,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       render();
       return;
     }
-    const row = { name: `@${memberNames(state.peers)[member]}`, text: '' };
+    const row = { member, name: `@${memberNames(state.peers)[member]}`, text: '' };
     appendRow(row);
     const timer = idleTimeout(member);
     jobs.set(member, { row, turn, timer, connection });
