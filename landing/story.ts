@@ -1,62 +1,86 @@
-import { friends, type Friend } from './Vegetable';
+import type { Friend } from './Vegetable';
 
-type Line = { speaker: Friend | '나'; text: string };
-export const dialogue: Line[] = [
-  { speaker: '나', text: '토요일에 친구 네 명이서 뭐 하면 좋을까?' },
-  { speaker: 'ChatGPT', text: '한강에서 피크닉 어때요? 돗자리랑 간식만 있으면 돼요.' },
-  { speaker: 'Gemini', text: '피크닉 전에 자전거로 한 바퀴 돌면 더 재밌겠어요!' },
-  { speaker: 'Claude', text: '자전거를 못 타는 친구도 있을 수 있어요. 산책은 어때요?' },
-  { speaker: 'ChatGPT', text: '그럼 산책하며 한 명씩 사진 미션을 내봐요.' },
-  { speaker: '나', text: '잠깐, 비가 온대! 실내에서 1인당 만 원으로 가능할까?' },
-  { speaker: 'Gemini', text: '산책 대신 보드게임 카페는 어때요? 네 명이면 팀전도 돼요.' },
-  { speaker: 'Claude', text: '음료까지 시키면 만 원을 넘길 수 있어요. 집에서 놀면요?' },
-  { speaker: 'Gemini', text: '아까 사진 미션을 살려 봐요! 집에서 영화 포스터 따라 찍기 어때요?' },
-  { speaker: 'ChatGPT', text: '좋아요. 두 팀으로 나눠 포스터를 찍고, 남은 시간엔 그 영화를 봐요.' },
+export const chapters = [
+  { id: 'home', at: 0, label: '모종' },
   {
+    id: 'compare',
+    start: 0.32,
+    end: 2.48,
+    at: 1.65,
+    label: '탭마다 복사',
+    title: '같은 질문을\n세 번씩 하나요?',
+    description: '탭을 옮기고, 붙여넣고, 다시 다른 탭으로.',
+  },
+  {
+    id: 'panel',
+    start: 2.48,
+    end: 3.42,
+    at: 3.1,
+    label: '사이드패널',
+    title: '지금 보는 탭에서\n모종을 열어요.',
+    description: 'Chrome 오른쪽에 작은 채팅방이 열려요.',
+  },
+  {
+    id: 'garden',
+    start: 3.42,
+    end: 4.57,
+    at: 4.35,
+    label: 'AI 초대',
+    title: '내 화단에\nAI를 초대해요.',
+    description: '함께할 AI를 고르면 화단에 하나씩 자라나요.',
+  },
+  {
+    id: 'mention',
+    start: 4.57,
+    end: 5.6,
+    at: 5.22,
+    label: '멘션',
+    title: '한 번만\n물어보세요.',
+    description: '@로 부른 AI에게만, 멘션을 빼면 모두에게 보내요.',
+  },
+  {
+    id: 'answers',
+    start: 5.6,
+    end: 6.88,
+    at: 6.6,
+    label: '답변 비교',
+    title: '세 가지 생각을\n한눈에.',
+    description: '같은 질문에 어떤 답이 돌아왔는지 바로 비교해요.',
+  },
+  {
+    id: 'demo',
+    start: 6.88,
+    end: 8.92,
+    at: 8.2,
+    label: 'AI 토론',
+    title: '대화 중간에\n끼어들어 봐요.',
+    description: '토론 중에 조건을 바꾸면 AI들이 서로의 의견을 읽고 다시 제안해요.',
+  },
+  { id: 'install', at: 9.8, label: '설치' },
+] as const;
+
+export const question = '토요일에 친구 넷이서 뭐 할까?';
+type Message = { at: number; speaker: Friend | '나'; text: string };
+export const messages: Message[] = [
+  { at: 5.5, speaker: '나', text: question },
+  { at: 5.86, speaker: 'ChatGPT', text: '한강에서 피크닉은 어때요?' },
+  { at: 6.14, speaker: 'Gemini', text: '자전거로 강변을 달려 봐요!' },
+  { at: 6.42, speaker: 'Claude', text: '두 팀으로 나눠 사진 미션을 해요.' },
+  { at: 7.05, speaker: '나', text: '잠깐, 비가 온대! 실내에서 만 원씩만 쓰자.' },
+  { at: 7.45, speaker: 'ChatGPT', text: '그럼 집에서 영화 보는 건 어때요?' },
+  { at: 7.8, speaker: 'Gemini', text: 'Claude의 사진 미션도 살려서 영화 포스터를 따라 찍어요!' },
+  {
+    at: 8.12,
     speaker: 'Claude',
-    text: '집에 있는 영화를 고르면 대여료도 없어요. 간식비는 넷이서 최대 4만 원이에요.',
+    text: '좋아요! 집에서 찍고 영화를 보면 간식비로 넷이서 4만 원을 쓸 수 있어요.',
   },
 ];
-export const questionStep = friends.length;
-export const lastStep = questionStep + dialogue.length;
 
-export function guideFor(step: number, next?: Friend) {
-  if (step < questionStep)
-    return {
-      title: 'AI를 초대해요',
-      description: '스크롤을 내리거나 + 버튼을 눌러 보세요. AI가 들어올 때마다 채소가 쏙 올라와요.',
-      button: `${next} 초대하기 ＋`,
-    };
-  const index = step - questionStep;
-  const line = dialogue[index];
-  if (line?.speaker === '나') {
-    return index === 0
-      ? {
-          title: '한 번에 물어봐요',
-          description: 'AI 세 명이 모였어요. 채팅방에 질문을 하나 던져 볼까요?',
-          button: '질문 보내기',
-          draft: line.text,
-        }
-      : {
-          title: '잠깐, 나도 한마디!',
-          description: '비 예보가 생겼어요. 대화 중간에 장소와 예산을 알려주면 어떻게 달라질까요?',
-          button: '끼어들기',
-          draft: line.text,
-        };
-  }
-  if (step === lastStep)
-    return {
-      title: '계획이 완성됐어요',
-      description:
-        '한강 산책에서 집에서 하는 영화 놀이로 바뀌었어요. 처음 나온 사진 미션도 살리고, 예산도 지켰어요.',
-      button: '처음부터 다시 보기 ↺',
-    };
-  const joined = dialogue.slice(1, index).some((line) => line.speaker === '나');
-  return {
-    title: joined ? '내 의견을 반영해요' : '서로 의견을 나눠요',
-    description: joined
-      ? '비가 와도 괜찮은 장소를 찾고, 만 원 안에서 할 수 있는 활동을 함께 골라요.'
-      : '한 AI의 제안에 다른 AI가 의견을 보태거나 다른 방법을 제안해요.',
-    button: '다음 답변 보기',
-  };
+export function progress(time: number, start: number, end: number) {
+  return Math.max(0, Math.min(1, (time - start) / (end - start)));
+}
+
+export function ease(time: number, start: number, end: number) {
+  const value = progress(time, start, end);
+  return value * value * (3 - 2 * value);
 }
