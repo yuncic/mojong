@@ -2,7 +2,7 @@ import { watchFailures } from './web/failures';
 import { answerLimit } from '@/shared/textLimits';
 import type { ImageAttachment } from '@/shared/image';
 import { attachedPreview, hasAttachment, pasteImage } from './web/attachment';
-import { watchHiddenTurn } from './web/hiddenTurn';
+import { watchHiddenTurn, recheckHiddenResponse } from './web/hiddenTurn';
 import { fill, sendButton } from './composer';
 import { composerPending, type TabReply, type TabRequest } from '@/shared/protocol';
 
@@ -25,6 +25,7 @@ type Job = {
   text: string;
 
   imageSentFrom?: string;
+  stopRecheck?: () => void;
   sawStop?: boolean;
   awaitingPaint?: boolean;
   hint?: ReturnType<typeof watchHiddenTurn>;
@@ -79,6 +80,7 @@ export function observeWebChat(
     resetSettle();
     clearTimeout(job.attachment?.timer);
     job.hint?.dispose();
+    job.stopRecheck?.();
     active = undefined;
     prior = undefined;
     if (job.phase === 'attaching') {
@@ -247,6 +249,9 @@ export function observeWebChat(
     clearTimeout(job.attachment?.timer);
     job.attachment = undefined;
     job.phase = 'clicked';
+    job.stopRecheck = recheckHiddenResponse(document, () => {
+      if (active === job) inspect();
+    });
     emit({ type: 'progress', id: job.id, stage: 'clicked' });
     send.click();
   }
@@ -254,7 +259,7 @@ export function observeWebChat(
   // Claude may open the chat without rendering the question or even the stop button.
   function needsClaudeRefresh(job: Job) {
     if (model !== 'claude' || stopButton()) return false;
-    if (job.awaitingPaint) return true;
+    if (job.awaitingPaint) return !job.text;
     if (!job.imageSentFrom || job.text) return false;
     const openedChat =
       job.phase === 'clicked' &&
@@ -305,6 +310,7 @@ export function observeWebChat(
     if (settle !== undefined) return;
     resetSettle();
     job.hint?.dispose();
+    job.stopRecheck?.();
     active = undefined;
     waitingForComposer = hasStop;
     conversation.remember(response);
@@ -381,6 +387,7 @@ export function observeWebChat(
       cancellation = undefined;
       clearTimeout(active?.attachment?.timer);
       active?.hint?.dispose();
+      active?.stopRecheck?.();
       clearDraftCheck();
       observer.disconnect();
       document.removeEventListener('input', inspect);

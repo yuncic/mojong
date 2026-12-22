@@ -30,19 +30,6 @@ export function stopButton() {
   );
 }
 
-export function hasCopyButton(response: HTMLElement) {
-  return Array.from(
-    document.querySelectorAll(
-      '[aria-label="응답 복사"],button[aria-label="복사"],[role="button"][aria-label="복사"],model-response [aria-label="복사"],[aria-label="Copy response"],button[aria-label*="Copy"],button[data-testid="copy-turn-action-button"]',
-    ),
-  ).some(
-    (button) =>
-      button.getClientRects().length > 0 &&
-      Boolean(response.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-      !response.contains(button),
-  );
-}
-
 export function readEditor(site: Site, editor: HTMLElement) {
   if (editor instanceof HTMLTextAreaElement) return editor.value;
   return site.readEditor ? site.readEditor(editor) : editor.innerText;
