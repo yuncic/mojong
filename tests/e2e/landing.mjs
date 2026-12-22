@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || chromium.executablePath(),
 });
@@ -8,61 +9,52 @@ try {
     [1366, 768],
     [390, 844],
     [844, 390],
+    [320, 568],
   ]) {
     const page = await browser.newPage({
       viewport: { width, height },
-      reducedMotion: width === 390 ? 'reduce' : 'no-preference',
+      reducedMotion: width === 320 ? 'reduce' : 'no-preference',
     });
-    page.setDefaultTimeout(5000);
-    page.on('pageerror', (error) => console.error(error));
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('http://localhost:5173/');
     await page.locator('h1').waitFor();
     await page.evaluate(() => document.fonts.ready);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-    await page.screenshot({ path: `/private/tmp/hero-${width}.png` });
-    assert.doesNotMatch(await page.locator('body').innerText(), /Muse/);
-    await page.locator('#home a[href="#demo"]').last().click();
-    const demo = page.locator('#demo');
-    await page.waitForFunction(
-      () => Math.abs(document.querySelector('#demo').getBoundingClientRect().top) < 1,
-      null,
-      { timeout: 3000 },
-    );
-    await demo.getByRole('button', { name: 'Claude 추가' }).click();
-    await demo.getByText('1명 참여 중').waitFor();
-    await demo
-      .locator('div > svg')
-      .first()
-      .evaluate((svg) => Promise.all(svg.getAnimations().map((animation) => animation.finished)));
-    await page.screenshot({ path: `/private/tmp/room-${width}.png` });
-    for (const name of ['Gemini', 'ChatGPT'])
-      await demo.getByRole('button', { name: `${name} 추가` }).click();
-    await demo.getByRole('button', { name: '예시 질문 보내기' }).click();
-    const next = demo.getByText('다음 답변 보기', { exact: false });
-    for (let i = 0; i < 4; i++) await next.click();
-    await demo.getByRole('button', { name: '끼어들기 메시지 보내기' }).click();
-    const chat = demo.getByLabel('예시 대화');
-    await chat.getByText(/비가 온대/).waitFor();
-    for (let i = 0; i < 5; i++) {
-      await next.click();
-      assert(await chat.evaluate((el) => el.scrollHeight <= el.clientHeight), '대화 영역 넘침');
-    }
-    await chat.getByText(/최대 4만 원/).waitFor();
-    await page.screenshot({ path: `/private/tmp/story-${width}.png` });
-    await demo.getByText(/처음부터/).click();
-    await demo.getByText('0명 참여 중').waitFor();
-    const bounds = await demo.boundingBox();
-    const top = bounds.y + (await page.evaluate(() => window.scrollY));
-    for (const count of [1, 2, 3, 2, 0]) {
-      await page.evaluate(
-        (y) => window.scrollTo({ top: y, behavior: 'instant' }),
-        ((bounds.height - height) * count) / 14 + top,
+    const story = page.getByRole('region', { name: '모종 사용 방법' });
+    const chat = page.getByLabel('예시 대화');
+    async function visit(id) {
+      await page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+      await page.waitForFunction(
+        (expected) => document.querySelector('a[aria-current="step"]')?.hash === expected,
+        `#${id}`,
+        { timeout: 3000 },
       );
-      await demo.getByText(`${count}명 참여 중`).waitFor();
-      assert.equal(await demo.locator('button[aria-label$=" 추가"]').count(), 3 - count);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     }
-    console.log(width, 'passed');
+    await visit('compare');
+    await story.getByText('같은 질문을 세 번씩 하나요?').waitFor({ timeout: 3000 });
+    await visit('panel');
+    await visit('garden');
+    await chat.getByText('모두 모였어요!').waitFor({ timeout: 3000 });
+    await visit('mention');
+    await chat.getByText('@ChatGPT @Gemini @Claude', { exact: true }).waitFor({ timeout: 3000 });
+    await visit('answers');
+    await chat.getByText(/두 팀으로/).waitFor({ timeout: 3000 });
+    assert.equal(await chat.getByText(/비가 온대/).count(), 0);
+    await visit('demo');
+    await chat.getByText(/4만 원/).waitFor({ timeout: 3000 });
+    assert.equal(await chat.getByText(/비가 온대/).count(), 1);
+    await visit('install');
+    const install = story.getByRole('link', { name: 'Chrome에 추가' });
+    await install.waitFor({ timeout: 3000 });
+    assert.match(await install.getAttribute('href'), /chromewebstore.google.com\/detail\/mojong\//);
+    await visit('answers');
+    await chat.getByText(/비가 온대/).waitFor({ state: 'detached', timeout: 3000 });
+    await visit('home');
+    await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 3000 });
+    assert.deepEqual(errors, []);
     await page.close();
+    console.log(width, 'passed');
   }
 } finally {
   await browser.close();
