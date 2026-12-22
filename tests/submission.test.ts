@@ -62,13 +62,13 @@ test('전체 질문, 번갈아 답하기, 그룹 토론을 구분한다', () => 
   expect(submit(room, '@Claude @Gemini 미래를 토론해 봐')).toBeUndefined();
 });
 
-test('토론 중에는 본문을 그대로 전달하고 구분자를 포함해 1024자까지만 허용한다', () => {
+test('토론 중에는 본문을 그대로 전달하고 구분자를 포함해 30,000자까지만 허용한다', () => {
   const room = connectedRoom();
   const message = '@Gemini 내 생각은 달라';
   const id = '2387de5d-ecec-4b45-8d21-8561428f936c';
   room.discussion = {
     id,
-    pending: 1024 - message.length - 3,
+    pending: 30_000 - message.length - 3,
     closing: false,
     paused: true,
     participants: 'ChatGPT, Gemini',
@@ -114,4 +114,22 @@ test('이미지를 단독으로 붙여넣거나 토론 문구를 적어도 확�
   ]) {
     expect(command.safeParse({ ...ask, image: invalid }).success).toBe(false);
   }
+});
+
+test('한도 초과 시 멘션과 후속 질문을 포함한 원문 일부만 전송하지 않는다', () => {
+  const room = connectedRoom();
+  const message = '@ChatGPT '.padEnd(30_000, '가');
+  const instruction = '나'.repeat(10_000);
+  const plan = (text: string, follow: string) =>
+    planSubmission(room, createRoster(room), text, {
+      instruction: follow,
+      follow: true,
+      rounds: 1,
+    });
+  expect(command.safeParse(plan(message, instruction).command).success).toBe(true);
+  expect(plan(`${message}끝`, instruction).command).toBeUndefined();
+  expect(plan(message, `${instruction}끝`).command).toBeUndefined();
+  expect(
+    command.safeParse({ type: 'ask', message: `@A ${'가'.repeat(30_001)}`, follow: '' }).success,
+  ).toBe(false);
 });

@@ -120,7 +120,7 @@ body {
   color: white;
   padding-inline: 14px;
 }
-.panel form div input,
+.panel form div textarea,
 .panel .composer textarea {
   flex: 1;
   min-width: 0;
@@ -325,7 +325,7 @@ body {
 .page .composer:focus-within {
   border-color: var(--leaf);
 }
-.composer textarea {
+.panel form textarea {
   field-sizing: content;
   max-height: 6lh;
   resize: none;
@@ -474,4 +474,14 @@ body {
   font-size: clamp(16px, 4vw, 22px);
   color: var(--leaf);
   margin: 8px 0;
+}
+
+.panel form .lengthHint {
+  margin: 4px 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.panel form .lengthHint[role='alert'] {
+  color: #a32b22;
+  font-weight: 600;
 }

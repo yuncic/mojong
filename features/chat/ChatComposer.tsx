@@ -1,3 +1,4 @@
+import { messageLimit, followLimit } from '@/shared/textLimits';
 import type { Composer } from './useComposer';
 import type { Member, Room, RoomCommand } from '@/shared/protocol';
 import type { Roster } from './roster';
@@ -50,6 +51,17 @@ function MentionShortcuts({
   );
 }
 
+function LengthHint({ value, limit }: { value: string; limit: number }) {
+  if (!value) return null;
+  const excess = value.length - limit;
+  return (
+    <small className={styles.lengthHint} role={excess > 0 ? 'alert' : undefined}>
+      {value.length.toLocaleString('ko-KR')} / {limit.toLocaleString('ko-KR')}자
+      {excess > 0 && ` 초과분 ${excess.toLocaleString('ko-KR')}자를 줄여 주세요.`}
+    </small>
+  );
+}
+
 function MessageOptions({
   room,
   roster,
@@ -99,15 +111,16 @@ function MessageOptions({
               </option>
             ))}
           </select>
-          <input
+          <textarea
+            rows={1}
             aria-label="후속 질문"
             placeholder="직전 답변에 의견 더하기"
             value={options.instruction}
-            maxLength={240}
             onChange={(event) => setOptions({ ...options, instruction: event.target.value })}
           />
         </div>
       )}
+      {plan.alternating && <LengthHint value={options.instruction} limit={followLimit} />}
       {latest && (
         <label>
           <input
@@ -192,6 +205,7 @@ export function ChatComposer({
             {plan.mode === 'debate' ? '토론 시작' : '보내기'}
           </button>
         </div>
+        <LengthHint value={message} limit={messageLimit} />
       </form>
     </>
   );

@@ -1,3 +1,4 @@
+import { messageLimit } from '@/shared/textLimits';
 import type { Member } from '../../shared/protocol';
 
 export type Debate = {
@@ -90,6 +91,6 @@ export function finishSpeech(debate: Debate, member: Member, raw: string) {
 export function nextPendingLength(pending: number, message: string) {
   const separatorLength = pending > 0 ? commentSeparator.length : 0;
   const length = pending + separatorLength + message.length;
-  if (length > 1024) return undefined;
+  if (length > messageLimit) return undefined;
   return length;
 }

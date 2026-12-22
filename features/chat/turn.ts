@@ -8,10 +8,12 @@ export function accept(turn: Turn | undefined, member: Member, id: string) {
 }
 // Keep the quoted answer intact even when it contains our own delimiters.
 function answerTag(answer: string) {
-  const lower = answer.toLowerCase();
+  const tags = new Set(
+    Array.from(answer.matchAll(/<\/?(answer\d*)>/gi), (match) => match[1]!.toLowerCase()),
+  );
   let tag = 'answer';
   let suffix = 0;
-  while (lower.includes(`<${tag}>`) || lower.includes(`</${tag}>`)) {
+  while (tags.has(tag)) {
     suffix += 1;
     tag = `answer${suffix}`;
   }

@@ -1,3 +1,4 @@
+import { answerLimit } from '@/shared/textLimits';
 import type { ImageAttachment } from '@/shared/image';
 import { attachedPreview, hasAttachment, pasteImage } from './web/attachment';
 import { watchHiddenTurn } from './web/hiddenTurn';
@@ -252,8 +253,9 @@ export function observeWebChat(
     const text = content?.trim();
     const hasStop = Boolean(stopButton());
     if (!text) return resetSettle();
-    if (text.length > 3500) {
-      emit({ type: 'failed', id: job.id });
+    if (text.length > answerLimit) {
+      emit({ type: 'snapshot', id: job.id, text: text.slice(0, answerLimit) });
+      emit({ type: 'failed', id: job.id, overflow: true });
       cancel(job);
       return;
     }

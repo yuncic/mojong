@@ -148,3 +148,71 @@ test('이미지는 선택한 첫 턴에만 보내고 기록과 자동 후속 질
   expect(second.messages[0]).not.toHaveProperty('image');
   session.stopAll('종료');
 });
+
+test('긴 스트리밍 도중에는 무응답 시간을 갱신하고 완료 시 최신 전문을 즉시 전달한다', () => {
+  vi.useFakeTimers();
+  try {
+    const { session, first, second, id, latest } = setup();
+    const answer = '나'.repeat(99_999);
+    vi.advanceTimersByTime(119_000);
+    session.receive(first.tab, { type: 'snapshot', id, text: answer });
+    vi.advanceTimersByTime(2_000);
+    expect(latest()?.rows.at(-1)?.text).toBe(answer);
+    session.receive(first.tab, { type: 'delta', id, text: '끝' });
+    session.receive(first.tab, { type: 'done', id });
+    expect(second.messages[0]).toMatchObject({ prompt: expect.stringContaining(`${answer}끝`) });
+    session.stopAll('종료');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('10만 자를 넘으면 앞부분과 이유를 남기고 후속 전달을 막는다', () => {
+  const { session, first, second, id, latest } = setup();
+  const answer = 'x'.repeat(100_000);
+  session.receive(first.tab, { type: 'snapshot', id, text: answer });
+  session.receive(first.tab, { type: 'delta', id, text: '초과' });
+  session.receive(first.tab, { type: 'done', id });
+  expect(latest()?.rows.at(-1)?.text.startsWith(answer)).toBe(true);
+  expect(latest()?.notice).toContain('100,000자');
+  expect(latest()?.busy).toBe(false);
+  expect(second.messages).toHaveLength(0);
+});
+
+test('다른 탭의 대화가 24행을 넘어도 진행 중인 긴 답변은 사라지지 않는다', () => {
+  const { session, first, second, id, latest } = setup();
+  const text = '답'.repeat(100_000);
+  session.receive(first.tab, { type: 'snapshot', id, text });
+  for (let index = 0; index < 15; index += 1) {
+    session.dispatch({ type: 'ask', message: '@B 별도 질문', follow: '' });
+    const request = second.messages.at(-1);
+    if (request?.type !== 'start') throw new Error('개별 질문 누락');
+    session.receive(second.tab, { type: 'snapshot', id: request.id, text: '완료' });
+    session.receive(second.tab, { type: 'done', id: request.id });
+  }
+  expect(latest()?.rows.length).toBeLessThanOrEqual(25);
+  expect(latest()?.rows.some((row) => row.text === text)).toBe(true);
+  session.stopAll('종료');
+});
+
+test('긴 답변의 갱신을 모아서 표시하고 중단하면 예약된 화면 갱신도 취소한다', () => {
+  vi.useFakeTimers();
+  try {
+    const { session, first, id, latest } = setup();
+    const before = latest();
+    for (let length = 5000; length <= 5010; length += 1) {
+      session.receive(first.tab, { type: 'snapshot', id, text: '가'.repeat(length) });
+    }
+    expect(latest()).toBe(before);
+    vi.advanceTimersByTime(100);
+    expect(latest()?.rows.at(-1)?.text.length).toBe(5010);
+    session.receive(first.tab, { type: 'delta', id, text: '끝' });
+    session.stopAll('종료');
+    const stopped = latest();
+    expect(stopped?.rows.at(-1)?.text).toContain('끝');
+    vi.advanceTimersByTime(120_000);
+    expect(latest()).toBe(stopped);
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -56,9 +56,13 @@ document.querySelector('form').onsubmit = (e) => {
   stop.hidden = false;
   status.textContent = '답변 중';
   if (demo) {
-    output.append('테스트 ');
+    const long = prompt.startsWith('긴 답변 테스트\n') || prompt === '응답 초과 테스트';
+    output.append(long ? '응답' : '테스트 ');
     timer = setTimeout(() => {
-      output.append('답변 ' + prompt);
+      if (long) {
+        output.append('나'.repeat(99_997), '끝');
+        if (prompt === '응답 초과 테스트') output.append('!');
+      } else output.append('답변 ' + prompt);
       ready('완료');
     }, 850);
   } else worker.postMessage({ prompt });

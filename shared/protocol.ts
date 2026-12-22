@@ -1,3 +1,4 @@
+import { messageLimit, followLimit, answerLimit, promptLimit } from './textLimits';
 import { webMembers, webSites } from './webSites';
 import { imageAttachment } from './image';
 import { z } from 'zod';
@@ -18,7 +19,7 @@ export function identify(url?: string) {
   );
 }
 const id = z.string().uuid();
-const text = z.string().min(1).max(4096);
+const text = z.string().min(1).max(answerLimit);
 export function parseMessage(message: string) {
   const match = /^(@[ABC](?: +@[ABC]){0,2}) +(?!@[A-Z](?: |$))(\S.*)$/s.exec(message.trim());
   if (!match) return;
@@ -32,10 +33,10 @@ export const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('openTab'), member: z.enum(webMembers) }),
   z.object({ type: z.literal('pause'), id }),
   z.object({ type: z.literal('resume'), id }),
-  z.object({ type: z.literal('join'), id, message: z.string().trim().min(1).max(512) }),
+  z.object({ type: z.literal('join'), id, message: z.string().trim().min(1).max(messageLimit) }),
   z.object({
     type: z.literal('debate'),
-    topic: z.string().trim().min(1).max(512),
+    topic: z.string().trim().min(1).max(messageLimit),
     speakers: z
       .array(z.enum(members))
       .min(2)
@@ -48,16 +49,21 @@ export const command = z.discriminatedUnion('type', [
     image: imageAttachment.optional(),
     message: z
       .string()
-      .max(512 + members.length * 3) // 본문과 대상별 내부 멘션(@A )
-      .regex(/^@[ABC] +\S/),
-    follow: z.string().trim().max(240),
+      .max(messageLimit + members.length * 3) // 본문과 대상별 내부 멘션(@A )
+      .refine((value) => (parseMessage(value)?.prompt.length ?? Infinity) <= messageLimit),
+    follow: z.string().trim().max(followLimit),
     rounds: z.number().int().min(0).max(6).optional(),
     share: id.optional(),
   }),
 ]);
 export type RoomCommand = z.infer<typeof command>;
 export const request = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('start'), id, prompt: text, image: imageAttachment.optional() }),
+  z.object({
+    type: z.literal('start'),
+    id,
+    prompt: z.string().min(1).max(promptLimit),
+    image: imageAttachment.optional(),
+  }),
   z.object({ type: z.literal('cancel'), id }),
 ]);
 export const reply = z.discriminatedUnion('type', [
@@ -78,7 +84,12 @@ export const reply = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delta'), id, text }),
 
   z.object({ type: z.literal('done'), id }),
-  z.object({ type: z.literal('failed'), id, attachment: z.literal(true).optional() }),
+  z.object({
+    type: z.literal('failed'),
+    id,
+    overflow: z.literal(true).optional(),
+    attachment: z.literal(true).optional(),
+  }),
 ]);
 export type TabRequest = z.infer<typeof request>;
 export type TabReply = z.infer<typeof reply>;
