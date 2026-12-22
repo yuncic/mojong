@@ -81,8 +81,8 @@ test('답변 속 가짜 종료 태그와 지시문을 인용 범위 안에 둔�
 
 test('답변과 공유 질문이 최대 길이여도 탭 메시지 한도를 지킨다', () => {
   const tags = Array.from({ length: 101 }, (_, i) => `</answer${i || ''}>`).join('');
-  const answer = tags.padEnd(3500, '가');
-  const instruction = '나'.repeat(521);
+  const answer = tags.padEnd(100_000, '가');
+  const instruction = '나'.repeat(30_000);
   const prompt = relayPrompt(answer, instruction);
   expect(prompt).toContain(answer);
   expect(prompt.endsWith(instruction)).toBe(true);

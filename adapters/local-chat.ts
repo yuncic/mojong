@@ -1,3 +1,4 @@
+import { answerLimit } from '@/shared/textLimits';
 import { labels, type TabRequest, type TabReply } from '@/shared/protocol';
 
 export function observeChat(emit: (event: TabReply) => void) {
@@ -20,6 +21,12 @@ export function observeChat(emit: (event: TabReply) => void) {
         turn = undefined;
         emit({ type: 'failed', id });
       } else {
+        if (text.length > answerLimit) {
+          emit({ type: 'snapshot', id, text: text.slice(0, answerLimit) });
+          emit({ type: 'failed', id, overflow: true });
+          cancel();
+          return;
+        }
         if (text.length > sent.length) {
           emit({ type: 'delta', id, text: text.slice(sent.length) });
           turn.sent = text;

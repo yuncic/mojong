@@ -66,7 +66,7 @@ try {
           document.title='clicked';
           if ('${phase}' === 'oversized') {
             showQuestion();
-            log.insertAdjacentHTML('beforeend','<div data-message-author-role="assistant">'+'x'.repeat(3501)+'</div><button aria-label="복사">copy</button>');
+            log.insertAdjacentHTML('beforeend','<div data-message-author-role="assistant">'+'x'.repeat(100001)+'</div><button aria-label="복사">copy</button>');
           }
           if(['posted','manual'].includes('${phase}')){
             showQuestion();
@@ -89,7 +89,7 @@ try {
     await page.waitForFunction(() => document.title === 'clicked');
     try {
       if (phase === 'oversized') {
-        await room.locator('article p').last().filter({ hasText: '실패' }).waitFor();
+        await room.locator('article p').last().filter({ hasText: '100,000자' }).waitFor();
       } else {
         if (phase === 'posted') await room.getByText('partial', { exact: true }).waitFor();
         await room.getByRole('button', { name: '전체 중단' }).click();

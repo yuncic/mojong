@@ -1,4 +1,4 @@
-import { readHistory } from '@/features/chat/background/history';
+import { createHistoryWriter, readHistory } from '@/features/chat/background/history';
 import { afterEach, expect, test } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
@@ -32,4 +32,20 @@ test('이전 마지막 답변이 지원 종료된 AI여도 대화는 남고 공�
   expect(history?.rows).toEqual(rows);
   expect(history?.latest).toBeUndefined();
   expect(history?.lastAnswer).toBe('');
+});
+
+test('10만 자 답변의 마지막 글자까지 세션 복구와 공유에 유지한다', async () => {
+  const lastAnswer = `${'가'.repeat(99_999)}끝`;
+  const latest = { member: 'A', id: crypto.randomUUID() } as const;
+  await createHistoryWriter()({
+    rows: [{ name: '@ChatGPT', text: lastAnswer }],
+    latest,
+    lastAnswer,
+    pending: [],
+    busy: false,
+    notice: '완료',
+  });
+  const saved = await readHistory();
+  expect(saved?.lastAnswer).toBe(lastAnswer);
+  expect(saved?.rows[0]?.text).toBe(lastAnswer);
 });

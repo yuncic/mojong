@@ -4,8 +4,8 @@ import { mentionAt, readDraft, routeDraft } from '@/features/chat/mentions';
 import { command, parseMessage } from '@/shared/protocol';
 
 const names = memberNames({});
-test('멘션 없는 512자 메시지는 연결된 AI 전체를 대상으로 한다', () => {
-  const text = '글'.repeat(512);
+test('멘션 없는 30,000자 메시지는 연결된 AI 전체를 대상으로 한다', () => {
+  const text = '글'.repeat(30_000);
   const ask = routeDraft(readDraft(text, names), ['A', 'B', 'C'])!;
   expect(command.safeParse({ type: 'ask', message: ask.message, follow: '' }).success).toBe(true);
   expect(parseMessage(ask.message)).toEqual({ targets: ['A', 'B', 'C'], prompt: text });

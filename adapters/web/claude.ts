@@ -18,4 +18,15 @@ export const claude: Site = {
       !response.closest('[aria-busy=true]'),
     );
   },
+  hiddenCompletionDelay(response, hasStop) {
+    if (hasStop || response.closest('[aria-busy=true]')) return;
+    const message = response.closest('[data-testid="assistant-message"]');
+    // 답변 본문이나 다른 턴의 버튼을 완료 근거로 사용하지 않는다.
+    const actions = message?.querySelector('[data-testid="message-actions"]');
+    if (!actions || actions.closest('[aria-busy=true]')) return;
+    const completedAction = actions.querySelector(
+      'button:is([data-testid="action-bar-copy"], [data-testid="action-bar-retry"], [aria-label="Retry"], [aria-label="Good response"], [aria-label="Bad response"], [aria-label="다시 시도"], [aria-label="좋은 응답"], [aria-label="나쁜 응답"]):not(:disabled,[aria-disabled=true])',
+    );
+    if (completedAction) return 3500;
+  },
 };

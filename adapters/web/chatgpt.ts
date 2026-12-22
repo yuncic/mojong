@@ -1,4 +1,22 @@
-import { type Site, hasCopyButton } from './dom';
+import type { Site } from './dom';
+
+function hasAnswerCopy(response: HTMLElement, requireLayout: boolean) {
+  if (response.closest('[aria-busy=true]') || response.querySelector('[aria-busy=true]'))
+    return false;
+  const buttons = document.querySelectorAll(
+    'button[aria-label="복사"], [role="button"][aria-label="복사"], button[aria-label="응답 복사"], button[aria-label="Copy"], button[aria-label="Copy response"], button[data-testid="copy-turn-action-button"]',
+  );
+  for (const button of buttons) {
+    if (button.matches(':disabled,[aria-disabled=true]') || button.closest('pre,code,form'))
+      continue;
+    if (response.contains(button)) continue;
+    if (!(response.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+    if (button.getClientRects().length) return true;
+    if (!requireLayout && button.matches('[data-testid="copy-turn-action-button"]')) return true;
+  }
+  return false;
+}
+
 function readEditor(editor: HTMLElement) {
   // ChatGPT renders follow-up suggestions inside an otherwise empty paragraph.
   const suggestion =
@@ -25,5 +43,9 @@ export const chatgpt: Site = {
         ?.getAttribute('data-content-search-unit-key') ?? null
     );
   },
-  hasCompleted: hasCopyButton,
+  settleDelay: 600,
+  hasCompleted: (response) => hasAnswerCopy(response, true),
+  hiddenCompletionDelay(response, hasStop) {
+    if (!hasStop && hasAnswerCopy(response, false)) return 3500;
+  },
 };

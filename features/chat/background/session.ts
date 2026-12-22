@@ -1,3 +1,5 @@
+import { failureAdvice } from '@/shared/deliveryFailure';
+import { answerLimit, answerOverflow } from '@/shared/textLimits';
 import type { ImageAttachment } from '@/shared/image';
 import type { History } from './history';
 import { memberNames } from '@/shared/memberNames';
@@ -30,6 +32,7 @@ export type ChatTab = {
 type ChatCommand = Exclude<RoomCommand, { type: 'ping' | 'openTab' | 'revealStalledTab' }>;
 type Peer = NonNullable<Room['peers'][string]>;
 type Job = {
+  stage?: 'clicked' | 'posted';
   turn: Turn;
   delayed?: boolean;
   revealState?: 'pending' | 'shown';
@@ -101,7 +104,19 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     };
   }
 
+  function appendRow(row: Room['rows'][number]) {
+    // 다른 탭에서 답변이 늦게 도착해도 진행 중인 행은 유지한다.
+    const pending = new Set([...jobs.values()].map((job) => job.row));
+    const recent = state.rows.length - 23;
+    state.rows = state.rows.filter((item, index) => index >= recent || pending.has(item));
+    state.rows.push(row);
+  }
+
+  let streamUpdate: ReturnType<typeof setTimeout> | undefined;
   function render() {
+    // 완료, 중단, 연결 변경은 예약된 스트리밍 갱신을 기다리지 않는다.
+    clearTimeout(streamUpdate);
+    streamUpdate = undefined;
     state.stalledTurnId = stalledJob()?.turn.id;
     state.active = [...jobs.keys()];
     state.delayedTabs = state.active.filter((member) => jobs.get(member)?.delayed);
@@ -129,6 +144,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     endDebate();
     jobs.delete(member);
     clearTimeout(job.timer);
+    if (!job.turn.answer && job.row.text === '전송 확인 중이에요.') job.row.text = '';
     job.row.text = job.row.text ? `${job.row.text}\n(${message})` : message;
     state.notice = message;
     const tab = tabs.get(job.connection);
@@ -146,6 +162,17 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     return Boolean(connection && tabs.get(connection)?.peer?.ready && !jobs.has(member));
   }
 
+  function idleTimeout(member: Member) {
+    return setTimeout(() => {
+      const job = jobs.get(member);
+      if (!job?.connection.waitsForStop) return stop(member, '응답 시간 초과');
+      let advice = failureAdvice.beforeClick;
+      if (job.stage === 'clicked') advice = failureAdvice.unconfirmed;
+      if (job.stage === 'posted' || job.turn.answer) advice = failureAdvice.responseTimeout;
+      stop(member, `${job.row.name} ${advice}`);
+    }, 120_000);
+  }
+
   function run(turn: Turn, image?: ImageAttachment) {
     const member = turn.member;
     const connection = debate ? debate.connections.get(member) : select(member);
@@ -157,8 +184,8 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       return;
     }
     const row = { name: `@${memberNames(state.peers)[member]}`, text: '' };
-    state.rows.push(row);
-    const timer = setTimeout(() => stop(member, '응답 시간 초과'), 120000);
+    appendRow(row);
+    const timer = idleTimeout(member);
     jobs.set(member, { row, turn, timer, connection });
     connection.send({ type: 'start', id: turn.id, prompt: turn.prompt, ...(image && { image }) });
     render();
@@ -251,11 +278,22 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       render();
       return;
     }
+    if (event.type === 'progress') {
+      job.stage = event.stage;
+      if (event.stage === 'posted' && !turn.answer) {
+        row.text = '';
+        render();
+      }
+      return;
+    }
     if (event.type === 'waiting') {
       if (!turn.answer) row.text = '전송 확인 중이에요.';
       render();
       return;
     }
+    if (event.type === 'failed' && event.reason)
+      return stop(member, `${row.name} ${failureAdvice[event.reason]}`);
+    if (event.type === 'failed' && event.overflow) return stop(member, answerOverflow);
     if (event.type === 'failed')
       return stop(
         member,
@@ -265,10 +303,18 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       );
     if (event.type === 'snapshot' || event.type === 'delta') {
       const text = event.type === 'snapshot' ? event.text : turn.answer + event.text;
-      if (text.length > 3500) return stop(member, '응답 길이 초과');
+      if (text.length > answerLimit) {
+        row.text = text.slice(0, answerLimit);
+        return stop(member, answerOverflow);
+      }
+      if (text === turn.answer) return;
+      clearTimeout(job.timer);
+      job.timer = idleTimeout(member);
       turn.answer = text;
       row.text = debate ? splitSpeech(text).text : text;
-      render();
+      // 한 번 갱신할 때 모든 채팅 화면과 세션 저장소에 대화가 복사된다.
+      if (text.length < 4_096) render();
+      else streamUpdate ??= setTimeout(render, 100);
       return;
     }
     finishJob(job);
@@ -283,7 +329,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       const after = debate.history.length + (debate.waiting ? 0 : 1);
       (debate.comments ??= []).push({ after, text: event.message });
       control.pending = pending;
-      state.rows.push({ name: '나', text: event.message });
+      appendRow({ name: '나', text: event.message });
     } else {
       control.paused = event.type === 'pause';
       if (!control.paused && debate.waiting) return speak(debate.waiting);
@@ -316,8 +362,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       participants: speakers.map((member) => names[member]).join(', '),
     };
     state.notice = '';
-    state.rows = state.rows.slice(-24);
-    state.rows.push({ name: '나', text: topic });
+    appendRow({ name: '나', text: topic });
     speak(firstSpeaker);
   }
 
@@ -343,9 +388,8 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       return;
     }
     state.notice = '';
-    if (!jobs.size) state.rows = state.rows.slice(-24);
     const names = memberNames(state.peers);
-    state.rows.push({
+    appendRow({
       name: '나',
       text: [
         ...targets.map((id) => `@${names[id]}`),

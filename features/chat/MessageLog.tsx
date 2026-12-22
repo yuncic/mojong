@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { memo, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { Room } from '@/shared/protocol';
 
 type LogProps = {
@@ -7,6 +7,16 @@ type LogProps = {
   pinnedRef: RefObject<boolean>;
   children: ReactNode;
 };
+
+const Message = memo(({ name, text, handoff }: Room['rows'][number]) => {
+  return (
+    <article data-speaker={name[0]}>
+      <b>{name}</b>
+      <p>{text}</p>
+      {handoff && <small>{handoff}</small>}
+    </article>
+  );
+});
 
 export function MessageLog({ rows, busy, pinnedRef, children }: LogProps) {
   const log = useRef<HTMLDivElement>(null);
@@ -26,11 +36,7 @@ export function MessageLog({ rows, busy, pinnedRef, children }: LogProps) {
     >
       {rows.length === 0 && children}
       {rows.map((row, index) => (
-        <article key={index} data-speaker={row.name[0]}>
-          <b>{row.name}</b>
-          <p>{row.text || (busy ? '…' : '응답 없음')}</p>
-          {row.handoff && <small>{row.handoff}</small>}
-        </article>
+        <Message key={index} {...row} text={row.text || (busy ? '…' : '응답 없음')} />
       ))}
     </div>
   );

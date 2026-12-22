@@ -1,6 +1,8 @@
+import { watchFailures } from './web/failures';
+import { answerLimit } from '@/shared/textLimits';
 import type { ImageAttachment } from '@/shared/image';
 import { attachedPreview, hasAttachment, pasteImage } from './web/attachment';
-import { watchHiddenTurn } from './web/hiddenTurn';
+import { watchHiddenTurn, recheckHiddenResponse } from './web/hiddenTurn';
 import { fill, sendButton } from './composer';
 import { composerPending, type TabReply, type TabRequest } from '@/shared/protocol';
 
@@ -10,6 +12,7 @@ import { waitForCancellation } from './web/cancellation';
 import { draftWarning, trackConversation } from './web/conversation';
 
 type Job = {
+  readFailure: ReturnType<typeof watchFailures>;
   id: string;
   prompt: string;
   attachment?: {
@@ -22,6 +25,7 @@ type Job = {
   text: string;
 
   imageSentFrom?: string;
+  stopRecheck?: () => void;
   sawStop?: boolean;
   awaitingPaint?: boolean;
   hint?: ReturnType<typeof watchHiddenTurn>;
@@ -76,6 +80,7 @@ export function observeWebChat(
     resetSettle();
     clearTimeout(job.attachment?.timer);
     job.hint?.dispose();
+    job.stopRecheck?.();
     active = undefined;
     prior = undefined;
     if (job.phase === 'attaching') {
@@ -121,6 +126,12 @@ export function observeWebChat(
       }
       return;
     }
+    const failure = job.readFailure();
+    if (failure) {
+      emit({ type: 'failed', id: job.id, reason: failure });
+      cancel(job);
+      return;
+    }
     if (job.phase === 'attaching' || job.phase === 'filling') return;
     if (job.phase === 'clicked' || job.phase === 'posted') {
       const generating = Boolean(stopButton());
@@ -142,7 +153,10 @@ export function observeWebChat(
       if (job.phase === 'ready' && editor && conversation.canSubmit()) submit(job, editor);
       return;
     }
-    if (job.phase !== 'posted') job.hint?.restart();
+    if (job.phase !== 'posted') {
+      job.hint?.restart();
+      emit({ type: 'progress', id: job.id, stage: 'posted' });
+    }
     job.phase = 'posted';
     const response = conversation.findResponse(question);
     if (!response) return resetSettle();
@@ -205,12 +219,17 @@ export function observeWebChat(
 
   function submit(job: Job, editor: HTMLElement) {
     const draft = normalize(readEditor(site, editor));
+    if (!job.attachment && hasAttachment(site, editor)) {
+      emit({ type: 'failed', id: job.id, reason: 'unexpectedFile' });
+      cancel(job);
+      return;
+    }
     if (!draft) return;
     if (draft !== normalize(job.prompt)) {
       clearTimeout(job.attachment?.timer);
       job.hint?.dispose();
       active = undefined;
-      emit({ type: 'failed', id: job.id });
+      emit({ type: 'failed', id: job.id, reason: 'draftChanged' });
       inspect();
       return;
     }
@@ -220,7 +239,7 @@ export function observeWebChat(
         attachedPreview(site, editor, job.attachment.fileName) !== job.attachment.preview
       )
         return;
-    } else if (hasAttachment(site, editor)) return failAttachment(job);
+    }
     const send = sendButton(editor);
     if (!send) return;
     if (model === 'claude' && job.attachment) {
@@ -230,13 +249,17 @@ export function observeWebChat(
     clearTimeout(job.attachment?.timer);
     job.attachment = undefined;
     job.phase = 'clicked';
+    job.stopRecheck = recheckHiddenResponse(document, () => {
+      if (active === job) inspect();
+    });
+    emit({ type: 'progress', id: job.id, stage: 'clicked' });
     send.click();
   }
 
   // Claude may open the chat without rendering the question or even the stop button.
   function needsClaudeRefresh(job: Job) {
     if (model !== 'claude' || stopButton()) return false;
-    if (job.awaitingPaint) return true;
+    if (job.awaitingPaint) return !job.text;
     if (!job.imageSentFrom || job.text) return false;
     const openedChat =
       job.phase === 'clicked' &&
@@ -252,8 +275,9 @@ export function observeWebChat(
     const text = content?.trim();
     const hasStop = Boolean(stopButton());
     if (!text) return resetSettle();
-    if (text.length > 3500) {
-      emit({ type: 'failed', id: job.id });
+    if (text.length > answerLimit) {
+      emit({ type: 'snapshot', id: job.id, text: text.slice(0, answerLimit) });
+      emit({ type: 'failed', id: job.id, overflow: true });
       cancel(job);
       return;
     }
@@ -286,6 +310,7 @@ export function observeWebChat(
     if (settle !== undefined) return;
     resetSettle();
     job.hint?.dispose();
+    job.stopRecheck?.();
     active = undefined;
     waitingForComposer = hasStop;
     conversation.remember(response);
@@ -304,9 +329,11 @@ export function observeWebChat(
       'type',
       'title',
       'data-testid',
-
       'data-message-id',
       'hidden',
+      'aria-hidden',
+      'role',
+      'style',
       'disabled',
       'aria-disabled',
       'aria-busy',
@@ -330,12 +357,17 @@ export function observeWebChat(
       }
       const editor = visible(site.editor);
       if (!editor || active || reason(editor)) {
-        emit({ type: 'failed', id: event.id });
+        emit({
+          type: 'failed',
+          id: event.id,
+          reason: !editor && visible('a[href*="/login"]') ? 'login' : 'notReady',
+        });
         return;
       }
 
       clearDraftCheck();
       active = {
+        readFailure: watchFailures(site),
         id: event.id,
         prompt: event.prompt,
         phase: event.image ? 'attaching' : 'filling',
@@ -355,6 +387,7 @@ export function observeWebChat(
       cancellation = undefined;
       clearTimeout(active?.attachment?.timer);
       active?.hint?.dispose();
+      active?.stopRecheck?.();
       clearDraftCheck();
       observer.disconnect();
       document.removeEventListener('input', inspect);

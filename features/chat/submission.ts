@@ -1,3 +1,4 @@
+import { messageLimit, followLimit } from '@/shared/textLimits';
 import type { ImageAttachment } from '@/shared/image';
 import type { Room, RoomCommand } from '@/shared/protocol';
 import { nextPendingLength, wantsDebate } from './debate';
@@ -12,7 +13,7 @@ export type ReplyOptions = {
 };
 
 function joinDiscussion(room: Room, discussion: NonNullable<Room['discussion']>, message: string) {
-  const pending = nextPendingLength(discussion.pending, message);
+  const pending = nextPendingLength(discussion.pending, message.trim());
   function hint() {
     if (discussion.closing) return '마지막 발언 중이에요.';
     if (discussion.paused && room.active.length > 0) return '현재 발언이 끝나면 멈춰요.';
@@ -20,9 +21,13 @@ function joinDiscussion(room: Room, discussion: NonNullable<Room['discussion']>,
     if (discussion.pending > 0) return '다음 발언부터 내 말을 반영해요.';
     return `${discussion.participants}와 대화에 참여하세요.`;
   }
-  const allowed = !discussion.closing && message.length > 0 && pending !== undefined;
+  const allowed =
+    !discussion.closing &&
+    message.trim().length > 0 &&
+    message.length <= messageLimit &&
+    pending !== undefined;
   const command: RoomCommand | undefined = allowed
-    ? { type: 'join', id: discussion.id, message }
+    ? { type: 'join', id: discussion.id, message: message.trim() }
     : undefined;
   return { mode: 'join', hint: hint(), command } as const;
 }
@@ -36,7 +41,7 @@ export function planSubmission(
 ) {
   const { connected, ready, names } = roster;
   const draft = readDraft(message, names);
-  if (room.discussion) return { draft, ...joinDiscussion(room, room.discussion, message.trim()) };
+  if (room.discussion) return { draft, ...joinDiscussion(room, room.discussion, message) };
 
   const route = routeDraft(
     image && !draft.prompt ? { ...draft, prompt: '이 이미지를 설명해 줘.' } : draft,
@@ -48,6 +53,7 @@ export function planSubmission(
   if (!image && !invalid && groupRequest && wantsDebate(prompt)) {
     const speakers = selected.length > 1 ? selected : connected;
     const canStart =
+      message.length <= messageLimit &&
       route &&
       !room.busy &&
       speakers.length >= 2 &&
@@ -68,6 +74,8 @@ export function planSubmission(
     Boolean(image || message.trim()) && !invalid && selected.length === 0 && connected.length > 0;
   let command: RoomCommand | undefined;
   if (
+    message.length <= messageLimit &&
+    (!alternating || options.instruction.length <= followLimit) &&
     !room.progress &&
     route &&
     route.targets.every((member) => ready.includes(member)) &&

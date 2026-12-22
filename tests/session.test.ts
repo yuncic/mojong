@@ -148,3 +148,115 @@ test('이미지는 선택한 첫 턴에만 보내고 기록과 자동 후속 질
   expect(second.messages[0]).not.toHaveProperty('image');
   session.stopAll('종료');
 });
+
+test('긴 스트리밍 도중에는 무응답 시간을 갱신하고 완료 시 최신 전문을 즉시 전달한다', () => {
+  vi.useFakeTimers();
+  try {
+    const { session, first, second, id, latest } = setup();
+    const answer = '나'.repeat(99_999);
+    vi.advanceTimersByTime(119_000);
+    session.receive(first.tab, { type: 'snapshot', id, text: answer });
+    vi.advanceTimersByTime(2_000);
+    expect(latest()?.rows.at(-1)?.text).toBe(answer);
+    session.receive(first.tab, { type: 'delta', id, text: '끝' });
+    session.receive(first.tab, { type: 'done', id });
+    expect(second.messages[0]).toMatchObject({ prompt: expect.stringContaining(`${answer}끝`) });
+    session.stopAll('종료');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('10만 자를 넘으면 앞부분과 이유를 남기고 후속 전달을 막는다', () => {
+  const { session, first, second, id, latest } = setup();
+  const answer = 'x'.repeat(100_000);
+  session.receive(first.tab, { type: 'snapshot', id, text: answer });
+  session.receive(first.tab, { type: 'delta', id, text: '초과' });
+  session.receive(first.tab, { type: 'done', id });
+  expect(latest()?.rows.at(-1)?.text.startsWith(answer)).toBe(true);
+  expect(latest()?.notice).toContain('100,000자');
+  expect(latest()?.busy).toBe(false);
+  expect(second.messages).toHaveLength(0);
+});
+
+test('다른 탭의 대화가 24행을 넘어도 진행 중인 긴 답변은 사라지지 않는다', () => {
+  const { session, first, second, id, latest } = setup();
+  const text = '답'.repeat(100_000);
+  session.receive(first.tab, { type: 'snapshot', id, text });
+  for (let index = 0; index < 15; index += 1) {
+    session.dispatch({ type: 'ask', message: '@B 별도 질문', follow: '' });
+    const request = second.messages.at(-1);
+    if (request?.type !== 'start') throw new Error('개별 질문 누락');
+    session.receive(second.tab, { type: 'snapshot', id: request.id, text: '완료' });
+    session.receive(second.tab, { type: 'done', id: request.id });
+  }
+  expect(latest()?.rows.length).toBeLessThanOrEqual(25);
+  expect(latest()?.rows.some((row) => row.text === text)).toBe(true);
+  session.stopAll('종료');
+});
+
+test('긴 답변의 갱신을 모아서 표시하고 중단하면 예약된 화면 갱신도 취소한다', () => {
+  vi.useFakeTimers();
+  try {
+    const { session, first, id, latest } = setup();
+    const before = latest();
+    for (let length = 5000; length <= 5010; length += 1) {
+      session.receive(first.tab, { type: 'snapshot', id, text: '가'.repeat(length) });
+    }
+    expect(latest()).toBe(before);
+    vi.advanceTimersByTime(100);
+    expect(latest()?.rows.at(-1)?.text.length).toBe(5010);
+    session.receive(first.tab, { type: 'delta', id, text: '끝' });
+    session.stopAll('종료');
+    const stopped = latest();
+    expect(stopped?.rows.at(-1)?.text).toContain('끝');
+    vi.advanceTimersByTime(120_000);
+    expect(latest()).toBe(stopped);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('다른 탭과 이전 요청의 오류를 무시하고 해당 요청에만 실패 이유를 표시한다', () => {
+  const { session, first, second, id, latest } = setup();
+  session.receive(first.tab, { type: 'waiting', id });
+  session.receive(second.tab, { type: 'failed', id, reason: 'login' });
+  session.receive(first.tab, { type: 'failed', id: crypto.randomUUID(), reason: 'login' });
+  expect(latest()?.busy).toBe(true);
+  session.receive(first.tab, { type: 'failed', id, reason: 'inputLength' });
+  expect(latest()?.rows.at(-1)?.text).toContain('입력 길이');
+  expect(latest()?.rows.at(-1)?.text).not.toContain('전송 확인 중');
+  expect(second.messages).toHaveLength(0);
+});
+
+test.each([
+  ['clicked', '중복 전송'],
+  ['posted', '답변 갱신'],
+] as const)('웹 전송 단계 %s에 맞춰 시간 초과를 안내한다', (stage, advice) => {
+  vi.useFakeTimers();
+  try {
+    const { session, first, id, latest } = setup();
+    Object.assign(first.tab, { waitsForStop: true });
+    session.receive(first.tab, { type: 'progress', id, stage });
+    vi.advanceTimersByTime(120000);
+    expect(latest()?.notice).toContain(advice);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('동시 전송에서 한 탭의 실패는 다른 탭의 답변을 중단하지 않는다', () => {
+  const { session, first, second, latest } = setup();
+  session.stopAll('종료');
+  session.dispatch({ type: 'ask', message: '@A @B 동시에', rounds: 0, follow: '' });
+  const a = first.messages.at(-1);
+  const b = second.messages.at(-1);
+  if (a?.type !== 'start' || b?.type !== 'start') throw new Error('동시 전송 실패');
+  session.receive(first.tab, { type: 'failed', id: a.id, reason: 'usageLimit' });
+  expect(latest()?.busy).toBe(true);
+  session.receive(second.tab, { type: 'snapshot', id: b.id, text: '정상 답변' });
+  session.receive(second.tab, { type: 'done', id: b.id });
+  expect(latest()?.rows.at(-2)?.text).toContain('사용량 제한');
+  expect(latest()?.rows.at(-1)?.text).toBe('정상 답변');
+  expect(latest()?.busy).toBe(false);
+});

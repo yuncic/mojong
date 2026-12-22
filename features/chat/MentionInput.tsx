@@ -28,7 +28,6 @@ export function MentionInput({ input, names, ready, live, message, setMessage }:
     if (!token) return;
     const prefix = `${token.before}@${names[id]} `;
     const next = prefix + token.after.replace(/^[ \t]+/, '');
-    if (next.length > 512) return;
     setMessage(next);
     setCursor(null);
     queueMicrotask(() => {
@@ -49,7 +48,6 @@ export function MentionInput({ input, names, ready, live, message, setMessage }:
         aria-controls={current ? listId : undefined}
         aria-activedescendant={current ? `${listId}-${current}` : undefined}
         placeholder={live ? '토론에 한마디 보태기' : '전체에게 보내기 또는 @로 선택'}
-        maxLength={512}
         value={message}
         onChange={(e) => {
           setMessage(e.currentTarget.value);

@@ -1,3 +1,4 @@
+import { answerLimit } from '@/shared/textLimits';
 import { z } from 'zod';
 import { room } from '@/shared/protocol';
 
@@ -5,7 +6,7 @@ const key = 'chat.history';
 const historySchema = room.pick({ rows: true, latest: true, notice: true, busy: true }).extend({
   // Keep the transcript even when the last speaker is no longer supported.
   latest: room.shape.latest.catch(undefined),
-  lastAnswer: z.string().max(3500),
+  lastAnswer: z.string().max(answerLimit),
   pending: z.array(z.number().int().nonnegative()),
 });
 export type History = z.infer<typeof historySchema>;
