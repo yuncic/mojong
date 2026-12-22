@@ -54,7 +54,7 @@ function Conversation({ time }: { time: number }) {
   const typing = progress(time, 5.03, 5.29);
   const mentions = Math.floor(progress(time, 4.54, 5.01) * 3);
   return (
-    <div className={s.conversation} aria-label="예시 대화">
+    <div className={s.conversation} role="region" aria-label="예시 대화">
       <div className={s.thread}>
         {time < 4.58 && (
           <strong className={s.empty}>

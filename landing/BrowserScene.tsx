@@ -13,6 +13,7 @@ export function BrowserScene({ time }: { time: number }) {
   return (
     <div
       className={s.browser}
+      aria-hidden="true"
       style={{
         opacity: ease(time, 0.1, 0.59) * (1 - ease(time, 2.87, 3.35)),
         transform: `translateX(${-shift * 21}%) translateY(${(1 - ease(time, 0.26, 0.85)) * 35}%) scale(${1 - shift * 0.19})`,
