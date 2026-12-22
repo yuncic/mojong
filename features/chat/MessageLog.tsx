@@ -1,24 +1,40 @@
 import { memo, useEffect, useRef, type ReactNode, type RefObject } from 'react';
-import type { Room } from '@/shared/protocol';
+import { members, type Room } from '@/shared/protocol';
+import { memberNames } from '@/shared/memberNames';
+import type { Character, Choices } from './garden/characters';
+import { Plant } from './garden/Plant';
+import styles from './ChatRoom.module.css';
 
 type LogProps = {
+  choices: Choices;
   rows: Room['rows'];
   busy: boolean;
   pinnedRef: RefObject<boolean>;
   children: ReactNode;
 };
 
-const Message = memo(({ name, text, handoff }: Room['rows'][number]) => {
+// Previously saved rows only have the speaker's display name.
+const defaultNames = memberNames({});
+function characterFor(row: Room['rows'][number], choices: Choices) {
+  const member = row.member ?? members.find((id) => row.name === `@${defaultNames[id]}`);
+  return member ? choices[member] : undefined;
+}
+
+type MessageProps = Room['rows'][number] & { character?: Character };
+const Message = memo(({ name, text, handoff, character }: MessageProps) => {
   return (
     <article data-speaker={name[0]}>
-      <b>{name}</b>
+      <b className={character ? styles.author : undefined}>
+        {character && <Plant name={character} />}
+        {name.replace(/^@/, '')}
+      </b>
       <p>{text}</p>
       {handoff && <small>{handoff}</small>}
     </article>
   );
 });
 
-export function MessageLog({ rows, busy, pinnedRef, children }: LogProps) {
+export function MessageLog({ rows, choices, busy, pinnedRef, children }: LogProps) {
   const log = useRef<HTMLDivElement>(null);
   const lastRow = rows.at(-1);
   useEffect(() => {
@@ -36,7 +52,12 @@ export function MessageLog({ rows, busy, pinnedRef, children }: LogProps) {
     >
       {rows.length === 0 && children}
       {rows.map((row, index) => (
-        <Message key={index} {...row} text={row.text || (busy ? '…' : '응답 없음')} />
+        <Message
+          key={index}
+          {...row}
+          character={characterFor(row, choices)}
+          text={row.text || (busy ? '…' : '응답 없음')}
+        />
       ))}
     </div>
   );

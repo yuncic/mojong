@@ -53,8 +53,37 @@ try {
   await pickers(room).first().click();
   await room.keyboard.press('Escape');
   await room.getByRole('dialog').waitFor({ state: 'hidden' });
+  const input = room.getByRole('combobox', { name: '메시지' });
+  await input.fill('@테스트1 첫 질문');
+  await input.press('Enter');
+  await room.getByText('완료', { exact: true }).waitFor();
+  const author = (page) => page.getByRole('log').locator('article b').last();
+  async function checkAvatar(page) {
+    const icon = author(page).locator('svg');
+    await icon.waitFor();
+    assert.equal(await author(page).textContent(), '테스트1');
+    assert.equal(await page.locator('article').first().locator('svg').count(), 0);
+    assert.equal(await page.locator('article p').first().textContent(), '@테스트1 첫 질문');
+    const gardenIcon = page
+      .getByRole('group', { name: '모종 화단' })
+      .getByRole('button', { name: /캐릭터 변경/ })
+      .first()
+      .locator('svg');
+    assert.equal(await icon.innerHTML(), await gardenIcon.innerHTML());
+    const avatar = await icon.boundingBox();
+    const bubble = await page.locator('article p').last().boundingBox();
+    if (page === panel) assert(bubble.y >= avatar.y + avatar.height);
+    else assert(bubble.x > avatar.x + avatar.width && bubble.y < avatar.y + avatar.height);
+  }
+  for (const page of [room, panel]) await checkAvatar(page);
+  await pickers(room).first().click();
+  await room.getByRole('dialog').getByRole('button', { name: '당근', exact: true }).click();
+  for (const page of [room, panel]) {
+    await page.getByRole('button', { name: /당근 캐릭터 변경/ }).waitFor();
+    await checkAvatar(page);
+  }
   await pickers(room).nth(1).click();
-  await panel.getByRole('button', { name: /토마토 캐릭터 변경/ }).click();
+  await panel.getByRole('button', { name: /당근 캐릭터 변경/ }).click();
   const same = (page) =>
     page.getByRole('dialog').getByRole('button', { name: '새싹', exact: true });
   await Promise.all([same(room).click(), same(panel).click()]);

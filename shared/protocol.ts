@@ -105,7 +105,14 @@ export const room = z.object({
     z.string(),
     z.object({ model: z.string(), ready: z.boolean(), error: z.string().optional() }),
   ),
-  rows: z.array(z.object({ name: z.string(), text: z.string(), handoff: z.string().optional() })),
+  rows: z.array(
+    z.object({
+      member: z.enum(members).optional(),
+      name: z.string(),
+      text: z.string(),
+      handoff: z.string().optional(),
+    }),
+  ),
   progress: z.string().optional(),
   discussion: z
     .object({

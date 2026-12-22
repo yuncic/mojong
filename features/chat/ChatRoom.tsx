@@ -6,6 +6,8 @@ import { useComposer } from './useComposer';
 import { RoomHeader, Participants, Welcome } from './RoomLayout';
 import { MessageLog, RoomStatus } from './MessageLog';
 import { ChatComposer } from './ChatComposer';
+import { useCharacters } from './garden/CharacterPicker';
+import { resolveChoices } from './garden/characters';
 import styles from './ChatRoom.module.css';
 
 export default function ChatRoom({ fullPage = false }: { fullPage?: boolean }) {
@@ -13,6 +15,8 @@ export default function ChatRoom({ fullPage = false }: { fullPage?: boolean }) {
   const online = phase === 'online';
   const openTab = (member: Member) => send({ type: 'openTab', member });
   const roster = createRoster(state);
+  const picks = useCharacters();
+  const choices = resolveChoices(picks);
   const pinnedRef = useRef(true);
   const composer = useComposer(state, roster, send, () => {
     pinnedRef.current = true;
@@ -31,6 +35,8 @@ export default function ChatRoom({ fullPage = false }: { fullPage?: boolean }) {
       )}
       <RoomHeader fullPage={fullPage} />
       <Participants
+        picks={picks}
+        choices={choices}
         roster={roster}
         mention={composer.mention}
         fullPage={fullPage}
@@ -38,7 +44,7 @@ export default function ChatRoom({ fullPage = false }: { fullPage?: boolean }) {
         selected={composer.plan.draft.selected}
         openTab={online ? openTab : undefined}
       />
-      <MessageLog rows={state.rows} busy={state.busy} pinnedRef={pinnedRef}>
+      <MessageLog rows={state.rows} choices={choices} busy={state.busy} pinnedRef={pinnedRef}>
         <Welcome fullPage={fullPage} online={online} roster={roster} choose={composer.compose} />
       </MessageLog>
       {online && state.delayedTabs && state.delayedTabs.length > 0 && (
