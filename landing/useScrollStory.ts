@@ -6,11 +6,43 @@ import { chapters } from './story';
 gsap.registerPlugin(ScrollTrigger);
 export const duration = 10;
 
+function preserveStoryPosition(track: HTMLElement, stage: HTMLElement) {
+  const measureTravel = () => track.offsetHeight - stage.offsetHeight;
+  let travel = measureTravel();
+  let position = window.scrollY;
+
+  function rememberPosition() {
+    // Chrome can clamp the scroll offset before delivering the resize notification.
+    if (measureTravel() === travel) position = window.scrollY;
+  }
+
+  const observer = new ResizeObserver(() => {
+    const nextTravel = measureTravel();
+    if (nextTravel === travel || nextTravel <= 0) return;
+    const previousTravel = travel;
+    travel = nextTravel;
+    // The story starts at scrollY 0. Leave the FAQ and footer to browser anchoring.
+    if (previousTravel > 0 && position > 0 && position <= previousTravel) {
+      window.scrollTo({ top: (position / previousTravel) * travel, behavior: 'instant' });
+    }
+    position = window.scrollY;
+    ScrollTrigger.refresh();
+  });
+  observer.observe(track);
+  observer.observe(stage);
+  window.addEventListener('scroll', rememberPosition, { passive: true });
+  return () => {
+    observer.disconnect();
+    window.removeEventListener('scroll', rememberPosition);
+  };
+}
+
 export function useScrollStory() {
   const track = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [time, setTime] = useState(0);
   useLayoutEffect(() => {
+    const stopTracking = preserveStoryPosition(track.current!, stage.current!);
     const media = gsap.matchMedia();
     media.add(
       {
@@ -42,7 +74,10 @@ export function useScrollStory() {
         });
       },
     );
-    return () => media.revert();
+    return () => {
+      stopTracking();
+      media.revert();
+    };
   }, []);
   return { track, stage, time };
 }
