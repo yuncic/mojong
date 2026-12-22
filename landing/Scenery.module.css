@@ -14,9 +14,9 @@
   bottom: -1px;
 }
 .sun {
-  width: min(11vw, 17vh);
-  top: 17%;
-  right: 12%;
+  width: min(10cqw, 17cqh);
+  top: 2%;
+  left: 87%;
   animation: rock 6s ease-in-out infinite;
 }
 .left {
@@ -36,9 +36,9 @@
   opacity: 0.75;
 }
 .bee {
-  width: min(12vw, 18vh);
-  left: 12%;
-  top: 40%;
+  width: min(12cqw, 18cqh);
+  left: 10%;
+  top: 43%;
   animation: fly 4s ease-in-out infinite;
 }
 @keyframes rock {
@@ -51,16 +51,17 @@
     transform: translate(10%, -13%);
   }
 }
-@media (max-width: 720px) {
+@container (max-width: 720px) {
   .hills {
     width: 135%;
     left: -18%;
     height: 38%;
   }
   .sun {
-    top: 12%;
-    right: 6%;
-    width: 18%;
+    top: 2%;
+    left: auto;
+    right: 3%;
+    width: 14%;
   }
   .bee {
     width: 20%;

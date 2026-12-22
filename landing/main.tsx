@@ -1,22 +1,10 @@
 import { createRoot } from 'react-dom/client';
-import { Scenery } from './Scenery';
-import { ConversationComparison } from './ConversationComparison';
-import { GardenDemo } from './GardenDemo';
-import { friends, Vegetable } from './Vegetable';
+import { ScrollStory } from './ScrollStory';
 import logo from '../public/icons/128.png';
 import s from './Page.module.css';
 
 const storeUrl =
   'https://chromewebstore.google.com/detail/mojong/ijfkkidjapnonfdhjplfpklmdnndppcd?hl=ko';
-
-function InstallButton({ primary = false }: { primary?: boolean }) {
-  return (
-    <a className={primary ? s.cta : s.chrome} href={storeUrl}>
-      <span aria-hidden="true" />
-      Chrome에 추가
-    </a>
-  );
-}
 
 const questions = [
   [
@@ -54,53 +42,12 @@ function Header() {
       <nav>
         <a href="#compare">모종 소개</a>
         <a href="#faq">자주 묻는 질문</a>
+        <a href="#demo">AI 토론</a>
       </nav>
-      <a className={s.preview} href="#demo">
-        대화 미리보기
+      <a className={s.chrome} href={storeUrl}>
+        Chrome에 추가
       </a>
     </header>
-  );
-}
-function Hero() {
-  return (
-    <section className={s.hero} id="home">
-      <Scenery />
-      <Header />
-      <div className={s.intro}>
-        <h1>
-          내가 쓰는 AI를{' '}
-          <em>
-            한자리에
-            <svg viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true">
-              <path
-                d="M5 16Q124 -8 293 13"
-                stroke="#ffcd46"
-                strokeWidth="9"
-                fill="none"
-                strokeLinecap="round"
-              />
-            </svg>
-          </em>
-        </h1>
-        <p>
-          여러 AI를 한 채팅방에 초대하고,
-          <br />
-          서로의 답변을 이어가며 함께 이야기해요.
-        </p>
-        <InstallButton primary />
-      </div>
-      <div className={s.cast}>
-        {friends.map((name) => (
-          <a href="#demo" key={name}>
-            <b>{name}</b>
-            <Vegetable name={name} />
-          </a>
-        ))}
-      </div>
-      <a className={s.scroll} href="#compare">
-        스크롤해서 만나보기 <span />
-      </a>
-    </section>
   );
 }
 function FAQ() {
@@ -119,17 +66,18 @@ function FAQ() {
 function App() {
   return (
     <>
+      <Header />
       <main>
-        <Hero />
-        <ConversationComparison />
-        <GardenDemo />
+        <ScrollStory storeUrl={storeUrl} />
         <FAQ />
       </main>
       <footer id="release">
         <Brand />
         <h2>내 화단에 AI를 초대해 볼까요?</h2>
         <p>Chrome에 모종을 추가하고 첫 대화를 시작해 보세요.</p>
-        <InstallButton />
+        <a className={s.chrome} href={storeUrl}>
+          Chrome에 추가
+        </a>
       </footer>
     </>
   );
