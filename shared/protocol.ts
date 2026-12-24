@@ -66,6 +66,7 @@ export const request = z.discriminatedUnion('type', [
     image: attachmentSchema.optional(),
   }),
   z.object({ type: z.literal('cancel'), id }),
+  z.object({ type: z.literal('checkAttachment'), id }),
 ]);
 export const reply = z.discriminatedUnion('type', [
   z.object({

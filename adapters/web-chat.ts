@@ -20,8 +20,12 @@ type Job = {
     fileName: string;
     preview?: Element;
     stableSince?: number;
+    startedAt: number;
+    revealRequested?: boolean;
+    check?: () => void;
   };
   phase: 'attaching' | 'filling' | 'ready' | 'clicked' | 'posted';
+  filledAt?: number;
   text: string;
 
   imageSentFrom?: string;
@@ -168,14 +172,26 @@ export function observeWebChat(
     cancel(job);
   }
 
+  function requestAttachmentReveal(job: Job) {
+    const attachment = job.attachment;
+    if (model !== 'gemini' || !document.hidden || !attachment || attachment.revealRequested) return;
+    if (Date.now() - attachment.startedAt < 10_000) return;
+    attachment.revealRequested = true;
+    emit({ type: 'tabDelay', id: job.id, delayed: true, canReveal: true });
+  }
+
+  function finishFilling(job: Job) {
+    if (active !== job || job.phase !== 'filling' || job.filledAt === undefined) return;
+    if (Date.now() - job.filledAt < 80) return;
+    job.phase = 'ready';
+    inspect();
+  }
+
   function startFilling(job: Job, editor: HTMLElement) {
     job.phase = 'filling';
     fill(editor, job.prompt);
-    setTimeout(() => {
-      if (active !== job) return;
-      job.phase = 'ready';
-      inspect();
-    }, 80);
+    job.filledAt = Date.now();
+    setTimeout(() => finishFilling(job), 80);
     setTimeout(() => {
       if (active === job && job.phase !== 'posted') emit({ type: 'waiting', id: job.id });
     }, 4000);
@@ -185,6 +201,7 @@ export function observeWebChat(
     const deadline = Date.now() + 60_000;
     function check() {
       if (active !== job || !job.attachment) return;
+      clearTimeout(job.attachment.timer);
       if (Date.now() >= deadline) return failAttachment(job);
       const current = visible(site.editor);
       if (job.phase !== 'attaching') {
@@ -211,7 +228,7 @@ export function observeWebChat(
     }
     try {
       const fileName = pasteAttachment(site, editor, image);
-      job.attachment = { fileName, timer: setTimeout(check, 200) };
+      job.attachment = { fileName, startedAt: Date.now(), timer: setTimeout(check, 200), check };
     } catch {
       failAttachment(job);
     }
@@ -346,6 +363,15 @@ export function observeWebChat(
   inspect();
   return {
     receive(event: TabRequest) {
+      if (event.type === 'checkAttachment') {
+        const job = active;
+        if (job?.id !== event.id || !job.attachment) return;
+        requestAttachmentReveal(job);
+        if (job.phase === 'attaching') job.attachment.check?.();
+        else if (job.phase === 'filling') finishFilling(job);
+        else if (job.phase === 'ready') inspect();
+        return;
+      }
       if (event.type === 'cancel') {
         if (active?.id === event.id) cancel(active);
         else if (!active && !cancellation) {
@@ -375,7 +401,10 @@ export function observeWebChat(
       };
       active.hint = watchHiddenTurn(document, (delayed) => {
         if (active?.id !== event.id) return;
-        const canReveal = delayed && needsClaudeRefresh(active);
+        const canReveal =
+          delayed &&
+          (needsClaudeRefresh(active) ||
+            (model === 'gemini' && Boolean(active.attachment?.revealRequested)));
         emit({ type: 'tabDelay', id: event.id, delayed, canReveal });
       });
       if (event.image) attach(active, editor, event.image);
