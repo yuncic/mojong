@@ -1,18 +1,18 @@
-import { previewUrl } from '@/shared/image';
-import type { useImageAttachment } from './useImageAttachment';
-import styles from './ImagePreview.module.css';
+import { previewUrl, isImage } from '@/shared/attachment';
+import type { useAttachment } from './useAttachment';
+import styles from './AttachmentPreview.module.css';
 
-export function ImagePreview({
+export function AttachmentPreview({
   attachment,
 }: {
-  attachment: ReturnType<typeof useImageAttachment>;
+  attachment: ReturnType<typeof useAttachment>;
 }) {
   const { image, loading, error, clear, setError } = attachment;
   return (
     <>
       {(image || loading) && (
-        <aside className={styles.preview} aria-label="첨부 이미지">
-          {image && (
+        <aside className={styles.preview} aria-label="첨부 파일">
+          {image && isImage(image) && (
             <img
               src={previewUrl(image)}
               alt="첨부 이미지 미리보기"
@@ -22,8 +22,8 @@ export function ImagePreview({
               }}
             />
           )}
-          <span>{loading ? '이미지 준비 중…' : '이미지 1장'}</span>
-          <button type="button" onClick={clear} aria-label="첨부 이미지 제거">
+          <span>{loading ? '파일 준비 중…' : (image?.name ?? '이미지 1장')}</span>
+          <button type="button" onClick={clear} aria-label="첨부 파일 제거">
             ×
           </button>
         </aside>

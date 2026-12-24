@@ -65,6 +65,7 @@ export function observeChat(emit: (event: TabReply) => void) {
   }
   return {
     receive(event: TabRequest) {
+      if (event.type === 'checkAttachment') return;
       if (event.type === 'cancel') {
         if (turn?.id === event.id) cancel();
         return;

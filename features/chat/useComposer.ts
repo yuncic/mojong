@@ -1,4 +1,4 @@
-import { useImageAttachment } from './useImageAttachment';
+import { useAttachment } from './useAttachment';
 import { useRef, useState } from 'react';
 import type { Member, Room, RoomCommand } from '@/shared/protocol';
 import type { Roster } from './roster';
@@ -18,7 +18,7 @@ export function useComposer(
   });
   const input = useRef<HTMLTextAreaElement>(null);
 
-  const attachment = useImageAttachment();
+  const attachment = useAttachment();
   const plan = planSubmission(state, roster, message, options, attachment.image);
   const canSubmit = Boolean(
     plan.command &&
@@ -41,7 +41,7 @@ export function useComposer(
     if (!canSubmit || !plan.command) return;
     if (attachment.image && plan.mode === 'ask' && plan.broadcast) {
       const names = roster.connected.map((member) => roster.names[member]).join(', ');
-      if (!window.confirm(`연결된 AI 전체(${names})에 이미지와 질문을 보낼까요?`)) return;
+      if (!window.confirm(`연결된 AI 전체(${names})에 파일과 질문을 보낼까요?`)) return;
     }
     if (!send(plan.command)) return;
     attachment.clear();

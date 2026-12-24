@@ -522,3 +522,20 @@ body {
   color: #a32b22;
   font-weight: 600;
 }
+
+.filePicker {
+  position: relative;
+  flex: none;
+  cursor: pointer;
+}
+.filePicker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.filePicker:focus-within {
+  outline: 2px solid var(--leaf);
+  outline-offset: 3px;
+}

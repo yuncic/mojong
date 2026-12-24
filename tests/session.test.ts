@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { createSession } from '@/features/chat/background/session';
+import type { History } from '@/features/chat/background/history';
 import type { Member, Room, TabRequest } from '@/shared/protocol';
 
 function setup() {
@@ -132,6 +133,26 @@ test('Claude는 단순 지연으로 전환하지 않고 생성 종료 후에도 
   session.stopAll('종료');
 });
 
+test('Gemini는 명시적으로 첨부 지연을 알린 현재 턴만 한 번 전환할 수 있다', () => {
+  const { session, second, latest } = setup();
+  session.stopAll('종료');
+  Object.assign(second.tab, { id: 24, waitsForStop: true });
+  session.dispatch({ type: 'ask', message: '@B 질문', follow: '' });
+  const request = second.messages.at(-1);
+  if (request?.type !== 'start') throw new Error('질문 전송 실패');
+  const delay = { type: 'tabDelay', id: request.id, delayed: true } as const;
+  session.receive(second.tab, delay);
+  expect(latest()?.stalledTurnId).toBeUndefined();
+  session.receive(second.tab, { ...delay, canReveal: true });
+  expect(session.refreshTarget(request.id)).toBe(24);
+  const attempt = session.claimRefresh(request.id, 24);
+  expect(attempt).toBeDefined();
+  attempt?.confirm();
+  expect(session.claimRefresh(request.id, 24)).toBeUndefined();
+  expect(latest()?.stalledTurnId).toBeUndefined();
+  session.stopAll('종료');
+});
+
 test('이미지는 선택한 첫 턴에만 보내고 기록과 자동 후속 질문에는 포함하지 않는다', () => {
   const { session, first, second, latest } = setup();
   session.stopAll('종료');
@@ -148,6 +169,84 @@ test('이미지는 선택한 첫 턴에만 보내고 기록과 자동 후속 질
   expect(second.messages[0]).not.toHaveProperty('image');
   session.stopAll('종료');
 });
+
+test.each([
+  ['image/png', 'private-screenshot.png', '[이미지]'],
+  ['application/pdf', 'private-report.pdf', '[파일]'],
+  ['text/plain', 'private-notes.txt', '[파일]'],
+  ['text/markdown', 'private-notes.md', '[파일]'],
+  ['text/csv', 'private-records.csv', '[파일]'],
+] as const)(
+  '%s 첨부는 전달하되 파일명과 원문은 진행 중과 완료 기록에 저장하지 않는다',
+  (type, name, marker) => {
+    const saved: History[] = [];
+    const messages: TabRequest[] = [];
+    const session = createSession(
+      () => {},
+      (history) => saved.push(structuredClone(history)),
+    );
+    const tab = { supportsImages: true, send: (message: TabRequest) => messages.push(message) };
+    session.connect('A', tab);
+    session.receive(tab, { type: 'status', model: 'chatgpt', ready: true });
+    const contents = 'PRIVATE-ATTACHMENT-CONTENTS';
+    const attachment = { type, name, base64: Buffer.from(contents).toString('base64') };
+    session.dispatch({
+      type: 'ask',
+      message: '@A 파일을 확인해 줘',
+      follow: '',
+      image: attachment,
+    });
+    const request = messages.at(-1);
+    if (request?.type !== 'start') throw new Error('첨부 질문 전송 실패');
+    expect(request.image).toEqual(attachment);
+    expect(saved.at(-1)?.busy).toBe(true);
+    session.receive(tab, { type: 'snapshot', id: request.id, text: '파일 확인 완료' });
+    session.receive(tab, { type: 'done', id: request.id });
+    expect(saved.at(-1)?.busy).toBe(false);
+    expect(saved.at(-1)?.rows.some((row) => row.text.includes(`${marker} 파일을 확인해 줘`))).toBe(
+      true,
+    );
+    expect(saved.at(-1)?.rows.at(-1)?.text).toBe('파일 확인 완료');
+    const snapshots = JSON.stringify(saved);
+    expect(snapshots).not.toContain(name);
+    expect(snapshots).not.toContain(contents);
+    expect(snapshots).not.toContain(attachment.base64);
+    session.stopAll('종료');
+  },
+);
+
+test.each(['progress', 'stop', 'disconnect', 'done'] as const)(
+  '첨부 상태를 서비스 워커에서 확인하고 %s 이후에는 재확인하지 않는다',
+  (ending) => {
+    vi.useFakeTimers();
+    try {
+      const { session, first } = setup();
+      session.stopAll('종료');
+      Object.assign(first.tab, { supportsImages: true });
+      session.dispatch({
+        type: 'ask',
+        message: '@A 문서 확인',
+        follow: '',
+        image: { name: 'test.txt', type: 'text/plain', base64: 'YWJj' },
+      });
+      const request = first.messages.at(-1);
+      if (request?.type !== 'start') throw new Error('첨부 질문 전송 실패');
+      vi.advanceTimersByTime(1000);
+      expect(first.messages.at(-1)).toEqual({ type: 'checkAttachment', id: request.id });
+      if (ending === 'progress')
+        session.receive(first.tab, { type: 'progress', id: request.id, stage: 'clicked' });
+      if (ending === 'stop') session.stopAll('중단');
+      if (ending === 'disconnect') session.disconnect(first.tab);
+      if (ending === 'done') session.receive(first.tab, { type: 'done', id: request.id });
+      const count = first.messages.length;
+      vi.advanceTimersByTime(3000);
+      expect(first.messages).toHaveLength(count);
+      session.stopAll('종료');
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
 
 test('긴 스트리밍 도중에는 무응답 시간을 갱신하고 완료 시 최신 전문을 즉시 전달한다', () => {
   vi.useFakeTimers();

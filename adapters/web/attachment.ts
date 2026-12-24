@@ -1,4 +1,4 @@
-import type { ImageAttachment } from '@/shared/image';
+import { isImage, type Attachment } from '@/shared/attachment';
 import { sendButton } from '../composer';
 import type { Site } from './dom';
 
@@ -46,6 +46,7 @@ export function hasAttachment(site: Site, editor: HTMLElement) {
   return Boolean(
     (site.model !== 'chatgpt' && root.querySelector(cards[site.model])) ||
     root.querySelector(removal) ||
+    root.querySelector('.composer-attachment-surface[aria-label]') ||
     root.querySelector(previews) ||
     Array.from(root.querySelectorAll<HTMLInputElement>('input[type=file]')).some(
       (input) => input.files?.length,
@@ -78,16 +79,25 @@ function claudeUploadInput(editor: HTMLElement) {
   return candidates[0];
 }
 
-export function pasteImage(site: Site, editor: HTMLElement, image: ImageAttachment) {
+export function pasteAttachment(site: Site, editor: HTMLElement, image: Attachment) {
   const bytes = Uint8Array.from(atob(image.base64), (char) => char.charCodeAt(0));
-  const extension = image.type.split('/')[1];
-  const file = new File([bytes], `mojong-${crypto.randomUUID()}.${extension}`, {
+  const extension = isImage(image) ? image.type.split('/')[1] : image.name!.split('.').at(-1)!;
+  const fileName = `mojong-${crypto.randomUUID()}.${extension}`;
+  const file = new File([bytes], fileName, {
     type: image.type,
   });
   const transfer = new DataTransfer();
   transfer.items.add(file);
-  if (site.model === 'claude') {
-    const input = claudeUploadInput(editor);
+  if (site.model === 'claude' || !isImage(image)) {
+    const candidates = composer(site, editor)?.querySelectorAll<HTMLInputElement>(
+      'input[type=file]',
+    );
+    const input =
+      site.model === 'claude'
+        ? claudeUploadInput(editor)
+        : candidates?.length === 1
+          ? candidates[0]
+          : undefined;
     if (input) {
       if (input.disabled || input.files?.length) throw new Error('첨부 입력창을 사용할 수 없어요.');
       input.files = transfer.files;
@@ -122,6 +132,50 @@ function cardIdentifiesFile(card: Element, fileName: string) {
   );
 }
 
+function documentPreview(site: Site, root: Element, fileName: string) {
+  const selector =
+    site.model === 'chatgpt'
+      ? '.composer-attachment-surface[aria-label], [data-testid="file-thumbnail"]'
+      : cards[site.model];
+  const entries = Array.from(root.querySelectorAll(selector));
+  const cardsWithoutParents = entries.filter(
+    (entry) => !entries.some((parent) => parent !== entry && parent.contains(entry)),
+  );
+  if (cardsWithoutParents.length !== 1) return;
+  const matches = cardsWithoutParents.filter((card) => {
+    if (cardIdentifiesFile(card, fileName)) return true;
+    // Gemini renders the extension separately and exposes the full filename in its tooltip.
+    const tooltipMatches = Array.from(card.querySelectorAll('[aria-describedby]')).some((element) =>
+      element
+        .getAttribute('aria-describedby')
+        ?.split(/\s+/)
+        .some((id) => document.getElementById(id)?.textContent?.trim() === fileName),
+    );
+    if (tooltipMatches) return true;
+    if (site.model !== 'gemini') return false;
+    const extension = card
+      .querySelector('.gem-attachment-extension-label')
+      ?.textContent?.trim()
+      .toLowerCase();
+    const displayed = card.querySelector('.gem-attachment-text')?.textContent?.trim();
+    const expectedExtension = fileName.split('.').at(-1)?.toLowerCase();
+    if (!displayed || extension !== expectedExtension) return false;
+    const stem = fileName.slice(0, fileName.lastIndexOf('.'));
+    if (displayed === stem) return true;
+    // Hidden Gemini tabs may expose only the abbreviated filename until the tooltip mounts.
+    const parts = displayed.split(/\.{3}|…/);
+    return (
+      parts.length === 2 &&
+      parts.every((part) => part.length >= 3) &&
+      stem.startsWith(parts[0]!) &&
+      stem.endsWith(parts[1]!)
+    );
+  });
+  return matches.find(
+    (element) => !matches.some((child) => child !== element && element.contains(child)),
+  );
+}
+
 // Background tabs may mount the attachment card long before painting its thumbnail.
 export function attachedPreview(site: Site, editor: HTMLElement, fileName: string) {
   const root = composer(site, editor);
@@ -132,6 +186,11 @@ export function attachedPreview(site: Site, editor: HTMLElement, fileName: strin
     root.querySelector('[role=alert]:not(:empty),[data-upload-error=true]')
   )
     return;
+  if (!/\.(png|jpe?g|webp)$/i.test(fileName)) {
+    const card = documentPreview(site, root, fileName);
+    if (card && sendButton(editor)) return card;
+    return;
+  }
   const images = root.querySelectorAll<HTMLImageElement>(previews);
   const image = images[0];
   if (images.length > 1) return;

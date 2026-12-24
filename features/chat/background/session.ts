@@ -1,6 +1,6 @@
 import { failureAdvice } from '@/shared/deliveryFailure';
 import { answerLimit, answerOverflow } from '@/shared/textLimits';
-import type { ImageAttachment } from '@/shared/image';
+import { isImage, type Attachment } from '@/shared/attachment';
 import type { History } from './history';
 import { memberNames } from '@/shared/memberNames';
 import {
@@ -40,6 +40,7 @@ type Job = {
   connection: ChatTab;
   row: Room['rows'][number];
   timer: ReturnType<typeof setTimeout>;
+  attachmentCheck?: ReturnType<typeof setInterval>;
 };
 
 export function createSession(publish: (room: Room) => void, save?: (history: History) => void) {
@@ -79,7 +80,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
   function stalledJob() {
     for (const [member, job] of jobs) {
       if (!job.delayed || job.revealState === 'shown' || !job.connection.waitsForStop) continue;
-      if (member === 'C' && job.canReveal) return job;
+      if ((member === 'B' || member === 'C') && job.canReveal) return job;
     }
   }
 
@@ -144,6 +145,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     endDebate();
     jobs.delete(member);
     clearTimeout(job.timer);
+    clearInterval(job.attachmentCheck);
     if (!job.turn.answer && job.row.text === '전송 확인 중이에요.') job.row.text = '';
     job.row.text = job.row.text ? `${job.row.text}\n(${message})` : message;
     state.notice = message;
@@ -173,7 +175,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     }, 120_000);
   }
 
-  function run(turn: Turn, image?: ImageAttachment) {
+  function run(turn: Turn, image?: Attachment) {
     const member = turn.member;
     const connection = debate ? debate.connections.get(member) : select(member);
     const peer = connection && tabs.get(connection)?.peer;
@@ -186,8 +188,15 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     const row = { member, name: `@${memberNames(state.peers)[member]}`, text: '' };
     appendRow(row);
     const timer = idleTimeout(member);
-    jobs.set(member, { row, turn, timer, connection });
+    const job: Job = { row, turn, timer, connection };
+    jobs.set(member, job);
     connection.send({ type: 'start', id: turn.id, prompt: turn.prompt, ...(image && { image }) });
+    if (image && jobs.get(member) === job) {
+      // Extension timers keep upload checks independent of background-page timer throttling.
+      job.attachmentCheck = setInterval(() => {
+        if (jobs.get(member) === job) connection.send({ type: 'checkAttachment', id: turn.id });
+      }, 1000);
+    }
     render();
   }
 
@@ -223,6 +232,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     const speech = debate && finishSpeech(debate, member, turn.answer);
     if (debate && !speech) return stop(member, '빈 발언');
     clearTimeout(job.timer);
+    clearInterval(job.attachmentCheck);
     jobs.delete(member);
     state.latest = { member, id: turn.id };
     lastAnswer = speech?.text ?? turn.answer;
@@ -279,6 +289,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       return;
     }
     if (event.type === 'progress') {
+      clearInterval(job.attachmentCheck);
       job.stage = event.stage;
       if (event.stage === 'posted' && !turn.answer) {
         row.text = '';
@@ -298,7 +309,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       return stop(
         member,
         event.attachment
-          ? '이미지 첨부 실패. AI 탭에서 첨부 상태를 확인해 주세요.'
+          ? '파일 첨부 실패. AI 탭에서 첨부 상태를 확인해 주세요.'
           : '탭에서 전송 또는 답변 확인 실패',
       );
     if (event.type === 'snapshot' || event.type === 'delta') {
@@ -371,7 +382,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     if (!parsedMessage) return;
     const { targets, prompt } = parsedMessage;
     if (event.image && targets.some((member) => !select(member)?.supportsImages)) {
-      notify('이미지는 실제 AI 웹 탭에만 보낼 수 있어요.');
+      notify('파일은 실제 AI 웹 탭에만 보낼 수 있어요.');
       return;
     }
     const rounds = event.rounds ?? (event.follow ? 1 : 0);
@@ -393,7 +404,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       name: '나',
       text: [
         ...targets.map((id) => `@${names[id]}`),
-        event.image ? `[이미지] ${prompt}` : prompt,
+        event.image ? `${isImage(event.image) ? '[이미지]' : '[파일]'} ${prompt}` : prompt,
       ].join(' '),
     });
     const question = event.share ? relayPrompt(lastAnswer, prompt) : prompt;
