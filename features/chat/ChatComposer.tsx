@@ -1,3 +1,4 @@
+import { MdAttachFile } from 'react-icons/md';
 import { messageLimit, followLimit } from '@/shared/textLimits';
 import type { Composer } from './useComposer';
 import type { Member, Room, RoomCommand } from '@/shared/protocol';
@@ -197,9 +198,10 @@ export function ChatComposer({
         )}
         <div className={styles.composer}>
           <label className={styles.filePicker}>
-            <span>파일 첨부</span>
+            <MdAttachFile size={24} aria-hidden="true" />
             <input
               type="file"
+              title="파일 첨부"
               aria-label="파일 첨부"
               accept={attachmentAccept}
               disabled={composer.attachment.loading || Boolean(composer.attachment.image)}
