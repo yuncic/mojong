@@ -178,6 +178,12 @@ try {
     );
     page.once('dialog', (d) => d.accept());
     await input.press('Enter');
+    for (const tab of tabs) await tab.waitForFunction(() => received.length === 1);
+    // Hold every card busy longer than the adapter's 400ms stability window.
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+    for (const tab of tabs) {
+      assert.deepEqual(await tab.evaluate(() => questions), [], '업로드 중에는 제출하지 않는다');
+    }
     for (const tab of tabs) {
       await tab.waitForFunction(() => received.length === 1);
       const uploaded = await tab.evaluate(() => received[0]);
