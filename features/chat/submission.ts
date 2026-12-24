@@ -1,5 +1,5 @@
 import { messageLimit, followLimit } from '@/shared/textLimits';
-import type { ImageAttachment } from '@/shared/image';
+import { isImage, type Attachment } from '@/shared/attachment';
 import type { Room, RoomCommand } from '@/shared/protocol';
 import { nextPendingLength, wantsDebate } from './debate';
 import { readDraft, routeDraft } from './mentions';
@@ -37,14 +37,19 @@ export function planSubmission(
   roster: Roster,
   message: string,
   options: ReplyOptions,
-  image?: ImageAttachment,
+  image?: Attachment,
 ) {
   const { connected, ready, names } = roster;
   const draft = readDraft(message, names);
   if (room.discussion) return { draft, ...joinDiscussion(room, room.discussion, message) };
 
   const route = routeDraft(
-    image && !draft.prompt ? { ...draft, prompt: '이 이미지를 설명해 줘.' } : draft,
+    image && !draft.prompt
+      ? {
+          ...draft,
+          prompt: isImage(image) ? '이 이미지를 설명해 줘.' : '이 파일의 내용을 설명해 줘.',
+        }
+      : draft,
     connected,
   );
   const { prompt, selected, invalid } = draft;

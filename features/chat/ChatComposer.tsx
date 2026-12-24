@@ -3,7 +3,8 @@ import type { Composer } from './useComposer';
 import type { Member, Room, RoomCommand } from '@/shared/protocol';
 import type { Roster } from './roster';
 
-import { ImagePreview } from './ImagePreview';
+import { AttachmentPreview } from './AttachmentPreview';
+import { attachmentAccept, isImage } from '@/shared/attachment';
 import { MentionInput } from './MentionInput';
 import styles from './ChatRoom.module.css';
 
@@ -182,17 +183,33 @@ export function ChatComposer({
             전체 중단
           </button>
         )}
-        <ImagePreview attachment={composer.attachment} />
+        <AttachmentPreview attachment={composer.attachment} />
         {composer.attachment.image && (
           <small>
             {discussion
-              ? '토론 중에는 이미지를 보낼 수 없어요. 이미지를 제거하거나 토론을 마쳐 주세요.'
+              ? '토론 중에는 파일을 보낼 수 없어요. 파일을 제거하거나 토론을 마쳐 주세요.'
               : !plan.draft.prompt
-                ? '질문이 없으면 “이 이미지를 설명해 줘.”로 보내요.'
-                : '이번 질문에만 이미지를 첨부해요.'}
+                ? isImage(composer.attachment.image)
+                  ? '질문이 없으면 “이 이미지를 설명해 줘.”로 보내요.'
+                  : '질문이 없으면 “이 파일의 내용을 설명해 줘.”로 보내요.'
+                : '이번 질문에만 파일을 첨부해요.'}
           </small>
         )}
         <div className={styles.composer}>
+          <label className={styles.filePicker}>
+            <span>파일 첨부</span>
+            <input
+              type="file"
+              aria-label="파일 첨부"
+              accept={attachmentAccept}
+              disabled={composer.attachment.loading || Boolean(composer.attachment.image)}
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                if (files.length) composer.attachment.attach(files);
+                event.currentTarget.value = '';
+              }}
+            />
+          </label>
           <MentionInput
             input={input}
             live={Boolean(discussion)}

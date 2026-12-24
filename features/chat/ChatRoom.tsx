@@ -28,8 +28,8 @@ export default function ChatRoom({ fullPage = false }: { fullPage?: boolean }) {
         <div className={styles.dropZone} role="status">
           <div>
             <span aria-hidden="true">🌱</span>
-            <strong>이미지를 여기에 놓아주세요</strong>
-            <small>PNG, JPEG, WebP 한 장 (최대 5MB)</small>
+            <strong>파일을 여기에 놓아주세요</strong>
+            <small>이미지, PDF, TXT, MD, CSV 한 개 (최대 5MB)</small>
           </div>
         </div>
       )}

@@ -1,7 +1,7 @@
 import { failureCodes } from './deliveryFailure';
 import { messageLimit, followLimit, answerLimit, promptLimit } from './textLimits';
 import { webMembers, webSites } from './webSites';
-import { imageAttachment } from './image';
+import { attachmentSchema } from './attachment';
 import { z } from 'zod';
 
 export const composerPending = '답변 완료, 입력창 준비 중';
@@ -47,7 +47,7 @@ export const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('stop'), member: z.enum(members).optional() }),
   z.object({
     type: z.literal('ask'),
-    image: imageAttachment.optional(),
+    image: attachmentSchema.optional(),
     message: z
       .string()
       .max(messageLimit + members.length * 3) // 본문과 대상별 내부 멘션(@A )
@@ -63,7 +63,7 @@ export const request = z.discriminatedUnion('type', [
     type: z.literal('start'),
     id,
     prompt: z.string().min(1).max(promptLimit),
-    image: imageAttachment.optional(),
+    image: attachmentSchema.optional(),
   }),
   z.object({ type: z.literal('cancel'), id }),
 ]);

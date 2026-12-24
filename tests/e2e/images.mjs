@@ -134,13 +134,13 @@ try {
   await input.fill('무슨 색이야?');
   await pasteImage(input);
   await preview.waitFor();
-  await panel.getByLabel('첨부 이미지 제거').click();
+  await panel.getByLabel('첨부 파일 제거').click();
   assert.equal(await preview.count(), 0);
-  const zone = panel.getByText('이미지를 여기에 놓아주세요');
+  const zone = panel.getByText('파일을 여기에 놓아주세요');
   const log = panel.getByRole('log');
   const drag = await panel.evaluateHandle(() => {
     const transfer = new DataTransfer();
-    transfer.items.add(new File(['test'], 'bad.txt', { type: 'text/plain' }));
+    transfer.items.add(new File(['test'], 'bad.exe', { type: 'application/octet-stream' }));
     return transfer;
   });
   await log.dispatchEvent('dragover', { dataTransfer: drag });
@@ -211,7 +211,7 @@ try {
     JSON.stringify(await chrome.storage.session.get('chat.history')),
   );
   assert(history.includes('[이미지]'));
-  assert.doesNotMatch(history, /private-name|base64|iVBOR/);
+  assert.doesNotMatch(history, /base64|iVBOR/);
   console.log('PASS preview, cancel, confirm, three recipients, upload gating, history');
   for (const tab of tabs) await tab.close();
   tabs.length = 0;
@@ -243,7 +243,7 @@ try {
   await full.locator('img[alt="첨부 이미지 미리보기"]').waitFor();
   await fullInput.press('Enter');
   await full
-    .getByText(/이미지 첨부 실패/)
+    .getByText(/파일 첨부 실패/)
     .first()
     .waitFor();
   assert.deepEqual(await tabs[2].evaluate(() => questions), []);

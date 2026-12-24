@@ -1,7 +1,7 @@
 import { watchFailures } from './web/failures';
 import { answerLimit } from '@/shared/textLimits';
-import type { ImageAttachment } from '@/shared/image';
-import { attachedPreview, hasAttachment, pasteImage } from './web/attachment';
+import type { Attachment } from '@/shared/attachment';
+import { attachedPreview, hasAttachment, pasteAttachment } from './web/attachment';
 import { watchHiddenTurn, recheckHiddenResponse } from './web/hiddenTurn';
 import { fill, sendButton } from './composer';
 import { composerPending, type TabReply, type TabRequest } from '@/shared/protocol';
@@ -181,7 +181,7 @@ export function observeWebChat(
     }, 4000);
   }
 
-  function attach(job: Job, editor: HTMLElement, image: ImageAttachment) {
+  function attach(job: Job, editor: HTMLElement, image: Attachment) {
     const deadline = Date.now() + 60_000;
     function check() {
       if (active !== job || !job.attachment) return;
@@ -210,7 +210,7 @@ export function observeWebChat(
       job.attachment.timer = setTimeout(check, 200);
     }
     try {
-      const fileName = pasteImage(site, editor, image);
+      const fileName = pasteAttachment(site, editor, image);
       job.attachment = { fileName, timer: setTimeout(check, 200) };
     } catch {
       failAttachment(job);
