@@ -17,7 +17,7 @@ await writeFile(
 );
 const context = await chromium.launchPersistentContext('', {
   executablePath: process.env.CHROME_BIN || chromium.executablePath(),
-  headless: false,
+  headless: process.env.HEADLESS === '1',
   args: [
     '--host-resolver-rules=MAP * ~NOTFOUND',
     '--disable-extensions-except=' + extension,
@@ -141,7 +141,8 @@ try {
     await page.getByRole('button', { name: 'Claude 탭 보기' }).first().waitFor();
     const name = 'mojong-문서-검증.' + extension;
     const bytes = 'MOJONG-32-CHECK: GREEN-47';
-    await input.fill('파일의 검증 코드를 알려줘');
+    const question = extension.toUpperCase() + ' 파일의 검증 코드를 알려줘';
+    await input.fill(question);
     if (method === 'pick') {
       const path = resolve(directory, name);
       await writeFile(path, bytes);
@@ -169,7 +170,7 @@ try {
     // Cancel broadcasts before exercising the same attachment again.
     page.once('dialog', (d) => d.dismiss());
     await input.press('Enter');
-    assert.equal(await input.inputValue(), '파일의 검증 코드를 알려줘');
+    assert.equal(await input.inputValue(), question);
     assert.equal(await page.getByText(name, { exact: true }).count(), 1);
     assert.deepEqual(
       await Promise.all(tabs.map((t) => t.evaluate(() => received.length))),
@@ -202,13 +203,33 @@ try {
         await tab.evaluate(() => window.finishAttachment());
       }
       await tab.waitForFunction(() => questions.length === 1);
-      assert.equal((await tab.evaluate(() => questions[0]))[0], '파일의 검증 코드를 알려줘');
+      assert.equal((await tab.evaluate(() => questions[0]))[0], question);
     }
+    await page.waitForFunction(async (question) => {
+      const history = (await chrome.storage.session.get('chat.history'))['chat.history'];
+      return history?.rows.some(
+        (row) => row.text.includes('[파일]') && row.text.includes(question),
+      );
+    }, question);
+    const history = await worker.evaluate(async () =>
+      JSON.stringify(await chrome.storage.session.get('chat.history')),
+    );
+    assert(!history.includes(name), '원본 문서 파일명은 대화 기록에 저장하지 않는다');
+    assert(!history.includes(bytes), '첨부 원문은 대화 기록에 저장하지 않는다');
+    assert(
+      !history.includes(Buffer.from(bytes).toString('base64')),
+      '첨부 인코딩은 대화 기록에 저장하지 않는다',
+    );
     // End the test turn without waiting for a generated fixture answer.
     await page.getByRole('button', { name: '전체 중단', exact: true }).click();
     for (const tab of tabs) await tab.close();
     await page.getByRole('button', { name: 'Claude 탭 열기' }).first().waitFor();
-    console.log('PASS', extension, method, '3 recipients, cancel and upload gating');
+    console.log(
+      'PASS',
+      extension,
+      method,
+      '3 recipients, cancel, upload gating and history privacy',
+    );
   }
 } finally {
   await context.close();

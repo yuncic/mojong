@@ -17,7 +17,7 @@ await writeFile(
 );
 const context = await chromium.launchPersistentContext('', {
   executablePath: process.env.CHROME_BIN || chromium.executablePath(),
-  headless: false,
+  headless: process.env.HEADLESS === '1',
   args: [
     '--host-resolver-rules=MAP * ~NOTFOUND',
     '--disable-extensions-except=' + extension,
@@ -153,6 +153,7 @@ try {
   const size = png.length;
   await log.drop({ files: screenshot });
   await preview.waitFor();
+  await panel.getByText('square.png', { exact: true }).waitFor();
   const confirm = async (accept) => {
     const dialog = panel.waitForEvent('dialog');
     const key = input.press('Enter');
@@ -211,7 +212,8 @@ try {
     JSON.stringify(await chrome.storage.session.get('chat.history')),
   );
   assert(history.includes('[이미지]'));
-  assert.doesNotMatch(history, /base64|iVBOR/);
+  assert(history.includes('무슨 색이야?'));
+  assert.doesNotMatch(history, /private-name\.png|square\.png|base64|iVBOR/);
   console.log('PASS preview, cancel, confirm, three recipients, upload gating, history');
   for (const tab of tabs) await tab.close();
   tabs.length = 0;
@@ -313,6 +315,15 @@ try {
 
   // Claude changes the URL but paints neither the stop button nor the messages.
   const claude = tabs[2];
+  // Automatic recovery requires the room's window to be focused, not only its tab.
+  await full.evaluate(async () => {
+    const room = await chrome.tabs.getCurrent();
+    await chrome.windows.update(room.windowId, { focused: true });
+    await chrome.tabs.update(room.id, { active: true });
+  });
+  await full.waitForFunction(
+    async () => document.hasFocus() && (await chrome.windows.getCurrent()).focused,
+  );
   await full.evaluate(() => {
     window.selectedTabs = [];
     chrome.tabs.onActivated.addListener(({ tabId }) => window.selectedTabs.push(tabId));

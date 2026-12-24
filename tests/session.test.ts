@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { createSession } from '@/features/chat/background/session';
+import type { History } from '@/features/chat/background/history';
 import type { Member, Room, TabRequest } from '@/shared/protocol';
 
 function setup() {
@@ -168,6 +169,51 @@ test('이미지는 선택한 첫 턴에만 보내고 기록과 자동 후속 질
   expect(second.messages[0]).not.toHaveProperty('image');
   session.stopAll('종료');
 });
+
+test.each([
+  ['image/png', 'private-screenshot.png', '[이미지]'],
+  ['application/pdf', 'private-report.pdf', '[파일]'],
+  ['text/plain', 'private-notes.txt', '[파일]'],
+  ['text/markdown', 'private-notes.md', '[파일]'],
+  ['text/csv', 'private-records.csv', '[파일]'],
+] as const)(
+  '%s 첨부는 전달하되 파일명과 원문은 진행 중과 완료 기록에 저장하지 않는다',
+  (type, name, marker) => {
+    const saved: History[] = [];
+    const messages: TabRequest[] = [];
+    const session = createSession(
+      () => {},
+      (history) => saved.push(structuredClone(history)),
+    );
+    const tab = { supportsImages: true, send: (message: TabRequest) => messages.push(message) };
+    session.connect('A', tab);
+    session.receive(tab, { type: 'status', model: 'chatgpt', ready: true });
+    const contents = 'PRIVATE-ATTACHMENT-CONTENTS';
+    const attachment = { type, name, base64: Buffer.from(contents).toString('base64') };
+    session.dispatch({
+      type: 'ask',
+      message: '@A 파일을 확인해 줘',
+      follow: '',
+      image: attachment,
+    });
+    const request = messages.at(-1);
+    if (request?.type !== 'start') throw new Error('첨부 질문 전송 실패');
+    expect(request.image).toEqual(attachment);
+    expect(saved.at(-1)?.busy).toBe(true);
+    session.receive(tab, { type: 'snapshot', id: request.id, text: '파일 확인 완료' });
+    session.receive(tab, { type: 'done', id: request.id });
+    expect(saved.at(-1)?.busy).toBe(false);
+    expect(saved.at(-1)?.rows.some((row) => row.text.includes(`${marker} 파일을 확인해 줘`))).toBe(
+      true,
+    );
+    expect(saved.at(-1)?.rows.at(-1)?.text).toBe('파일 확인 완료');
+    const snapshots = JSON.stringify(saved);
+    expect(snapshots).not.toContain(name);
+    expect(snapshots).not.toContain(contents);
+    expect(snapshots).not.toContain(attachment.base64);
+    session.stopAll('종료');
+  },
+);
 
 test.each(['progress', 'stop', 'disconnect', 'done'] as const)(
   '첨부 상태를 서비스 워커에서 확인하고 %s 이후에는 재확인하지 않는다',
