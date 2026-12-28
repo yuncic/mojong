@@ -53,7 +53,8 @@ async function chatTab(url, editor, template) {
 }
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const suggestion = (page) => button(page, 'AI끼리 토론하기');
+const suggestion = (page) => button(page, '이 답변으로 토론하기');
+const debate = (page) => button(page, '토론시키기');
 const input = (page) => page.getByLabel('메시지', { exact: true });
 async function ask(page, prompt) {
   await input(page).fill(prompt);
@@ -62,9 +63,6 @@ async function ask(page, prompt) {
 
 async function capture(page, name) {
   await page.bringToFront();
-  await page.getByText('완료', { exact: true }).waitFor();
-  if (baseline) assert.equal(await suggestion(page).count(), 0);
-  else await suggestion(page).waitFor();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({
     path: `.output/issue39-${baseline ? 'before' : 'after'}-${name}.png`,
@@ -101,14 +99,41 @@ try {
   await room.goto(new URL('/chat.html', worker.url()).href);
   await room.bringToFront();
   await room.getByText('중계 연결됨').nth(2).waitFor();
+  const views = [
+    [room, 'chat'],
+    [panel, 'sidepanel'],
+  ];
+  const topic = '공동 구매를 하면 배송비가 절약될까?';
+  for (const [page, name] of views) {
+    await button(page, '보내기').waitFor();
+    assert.equal(await suggestion(page).count(), 0);
+    if (!baseline) {
+      await debate(page).waitFor();
+      assert(await debate(page).isDisabled());
+      await input(page).fill(`@ChatGPT ${topic}`);
+      assert(await debate(page).isDisabled());
+    }
+    await input(page).fill(topic);
+    if (!baseline) {
+      assert(await debate(page).isEnabled());
+      assert(await button(page, '보내기').isEnabled());
+    }
+    await capture(page, `initial-${name}`);
+    await input(page).fill('');
+  }
+  assert.deepEqual(await counts(), [0, 0, 0]);
   await ask(room, '한빛은 25만 원, 다온은 철거 포함 28만 원이야. 어디가 나을까?');
   await chatGPT.reply('철거가 필요 없다면 한빛이 3만 원 저렴해요.');
   await gemini.reply('철거 비용이 3만 원을 넘으면 다온이 유리해요.');
   await room.getByText('중계 연결됨').nth(1).waitFor();
   assert.equal(await suggestion(room).count(), 0);
   await claude.reply('주말 추가 요금도 함께 확인해 보세요.');
-  await capture(room, 'chat');
-  await capture(panel, 'sidepanel');
+  for (const [page, name] of views) {
+    await page.getByText('완료', { exact: true }).waitFor();
+    if (baseline) assert.equal(await suggestion(page).count(), 0);
+    else await suggestion(page).waitFor();
+    await capture(page, name);
+  }
   assert.deepEqual(await counts(), [1, 1, 1]);
   console.log('PASS delayed group replies, no automatic requests, chat and 360px side panel');
 
@@ -143,8 +168,11 @@ try {
     const notice = await panel.getByRole('group', { name: '토론 제안' }).innerText();
     assert.match(notice, /ChatGPT, Gemini/);
     assert.doesNotMatch(notice, /Claude/);
-    const draft = '일단 견적서를 다시 확인해 볼게.';
+    const draftText = '일단 견적서를 다시 확인해 볼게.';
+    const draft = `@ChatGPT @Gemini ${draftText}`;
     await input(panel).fill(draft);
+    assert(await debate(panel).isEnabled());
+    assert(await suggestion(panel).isEnabled());
     const filename = 'draft.txt';
     await panel.getByLabel('파일 첨부', { exact: true }).setInputFiles({
       name: filename,
@@ -157,7 +185,7 @@ try {
     await chatGPT.questions.nth(3).waitFor();
     const prompt = await chatGPT.questions.last().textContent();
     for (const expected of [question, first, second]) assert(prompt.includes(expected));
-    for (const excluded of [draft, filename, '미전송 견적', '주말', '사용량 제한', 'Claude']) {
+    for (const excluded of [draftText, filename, '미전송 견적', '주말', '사용량 제한', 'Claude']) {
       assert(!prompt.includes(excluded));
     }
     assert.equal(await suggestion(room).count(), 0);
@@ -182,10 +210,29 @@ try {
     await panel.getByText(filename).waitFor();
     assert.equal(await suggestion(panel).count(), 0);
     console.log('PASS single start, scoped sharing, pause, join, resume, draft recovery');
+
+    await input(room).fill(`@ChatGPT @Gemini ${topic}`);
+    await debate(room).click();
+    await button(panel, '일시정지').waitFor();
+    await chatGPT.questions.last().filter({ hasText: topic }).waitFor();
+    const directPrompt = await chatGPT.questions.last().textContent();
+    assert.match(directPrompt, /모종 그룹 토론.*ChatGPT.*Gemini/);
+    for (const excluded of [question, first, second, 'Claude']) {
+      assert(!directPrompt.includes(excluded));
+    }
+    assert.deepEqual(await counts(), [6, 4, 2]);
+    await chatGPT.reply('함께 주문하면 기본 배송비를 나눌 수 있어요. NEXT=B');
+    await gemini.reply('다만 부피가 크면 추가 요금이 붙을 수 있어요. NEXT=A');
+    await chatGPT.reply('같은 주소로 보내는 조건을 확인하세요. NEXT=B');
+    await gemini.reply('추가 요금이 없다면 공동 구매가 유리해요.');
+    await room.getByText('토론 완료 4회 발언').waitFor();
+    assert.deepEqual(await counts(), [7, 6, 2]);
+    assert.equal(await suggestion(room).count(), 0);
+    console.log('PASS direct topic debate with two mentions, without sharing previous answers');
   }
 
   await input(room).fill('@ChatGPT @Gemini 다른 견적도 토론해 봐.');
-  await button(room, '토론 시작').click();
+  await button(room, baseline ? '토론 시작' : '토론시키기').click();
   await button(panel, '일시정지').waitFor();
   await chatGPT.questions.last().filter({ hasText: '다른 견적도' }).waitFor();
   await button(panel, '전체 중단').click();
