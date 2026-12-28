@@ -1,4 +1,4 @@
-import { MdAttachFile } from 'react-icons/md';
+import { MdAttachFile, MdClose } from 'react-icons/md';
 import { messageLimit, followLimit } from '@/shared/textLimits';
 import type { Composer } from './useComposer';
 import type { Member, Room, RoomCommand } from '@/shared/protocol';
@@ -61,6 +61,41 @@ function LengthHint({ value, limit }: { value: string; limit: number }) {
       {value.length.toLocaleString('ko-KR')} / {limit.toLocaleString('ko-KR')}자
       {excess > 0 && ` 초과분 ${excess.toLocaleString('ko-KR')}자를 줄여 주세요.`}
     </small>
+  );
+}
+
+function DebateSuggestion({
+  suggestion,
+  roster,
+  send,
+}: Pick<ComposerProps, 'roster' | 'send'> & { suggestion: NonNullable<Room['suggestion']> }) {
+  const { id, speakers, sharing, hasAttachment } = suggestion;
+  const names = speakers.map((member) => roster.names[member]).join(', ');
+  return (
+    <div className={styles.suggestion} role="group" aria-label="토론 제안">
+      <span aria-live="polite">
+        <strong>AI끼리 서로의 답변을 검토해 볼까요?</strong>
+        <small>
+          {names}가 이번 질문과 답변을 공유하고 두 번씩 발언해요.
+          {hasAttachment && ' 파일은 다시 보내지 않아요.'}
+        </small>
+        {sharing === 'excerpt' && <small>전송 한도를 넘어 긴 답변은 고르게 발췌해요.</small>}
+        {sharing === 'conditional' && (
+          <small>발언이 추가돼 한도를 넘을 때만 긴 답변을 고르게 발췌해요.</small>
+        )}
+      </span>
+      <button type="button" onClick={() => send({ type: 'discussAnswers', id })}>
+        AI끼리 토론하기
+      </button>
+      <button
+        type="button"
+        className={styles.dismiss}
+        aria-label="토론 제안 닫기"
+        onClick={() => send({ type: 'dismissSuggestion', id })}
+      >
+        <MdClose size={18} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 
@@ -161,6 +196,16 @@ export function ChatComposer({
           if (online) submit();
         }}
       >
+        {online && !room.busy && room.suggestion && (
+          <DebateSuggestion suggestion={room.suggestion} roster={roster} send={send} />
+        )}
+        {composer.hasSavedDraft && <small>작성 중이던 질문은 토론이 끝나면 돌아와요.</small>}
+        {composer.unsentComment && (
+          <details className={styles.unsent}>
+            <summary>보내지 못한 토론 발언 보기</summary>
+            <p>{composer.unsentComment}</p>
+          </details>
+        )}
         <MessageOptions
           room={room}
           roster={roster}
@@ -184,16 +229,14 @@ export function ChatComposer({
             전체 중단
           </button>
         )}
-        <AttachmentPreview attachment={composer.attachment} />
-        {composer.attachment.image && (
+        {!discussion && <AttachmentPreview attachment={composer.attachment} />}
+        {!discussion && composer.attachment.image && (
           <small>
-            {discussion
-              ? '토론 중에는 파일을 보낼 수 없어요. 파일을 제거하거나 토론을 마쳐 주세요.'
-              : !plan.draft.prompt
-                ? isImage(composer.attachment.image)
-                  ? '질문이 없으면 “이 이미지를 설명해 줘.”로 보내요.'
-                  : '질문이 없으면 “이 파일의 내용을 설명해 줘.”로 보내요.'
-                : '이번 질문에만 파일을 첨부해요.'}
+            {!plan.draft.prompt
+              ? isImage(composer.attachment.image)
+                ? '질문이 없으면 “이 이미지를 설명해 줘.”로 보내요.'
+                : '질문이 없으면 “이 파일의 내용을 설명해 줘.”로 보내요.'
+              : '이번 질문에만 파일을 첨부해요.'}
           </small>
         )}
         <div className={styles.composer}>
@@ -204,7 +247,11 @@ export function ChatComposer({
               title="파일 첨부"
               aria-label="파일 첨부"
               accept={attachmentAccept}
-              disabled={composer.attachment.loading || Boolean(composer.attachment.image)}
+              disabled={
+                Boolean(discussion) ||
+                composer.attachment.loading ||
+                Boolean(composer.attachment.image)
+              }
               onChange={(event) => {
                 const files = Array.from(event.currentTarget.files ?? []);
                 if (files.length) composer.attachment.attach(files);
@@ -213,6 +260,7 @@ export function ChatComposer({
             />
           </label>
           <MentionInput
+            key={discussion?.id ?? 'question'}
             input={input}
             live={Boolean(discussion)}
             names={roster.names}

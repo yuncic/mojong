@@ -10,7 +10,14 @@ export function useComposer(
   send: (command: RoomCommand) => boolean,
   onSent: () => void,
 ) {
-  const [message, setMessage] = useState('');
+  const [draft, setDraft] = useState('');
+  const [comment, setComment] = useState<{ id: string; text: string }>();
+  const { discussion } = state;
+  const message = discussion ? (comment?.id === discussion.id ? comment.text : '') : draft;
+  function setMessage(text: string) {
+    if (discussion) setComment({ id: discussion.id, text });
+    else setDraft(text);
+  }
   const [options, setOptions] = useState<ReplyOptions>({
     follow: false,
     rounds: 1,
@@ -18,13 +25,12 @@ export function useComposer(
   });
   const input = useRef<HTMLTextAreaElement>(null);
 
-  const attachment = useAttachment();
+  const attachment = useAttachment(Boolean(discussion));
   const plan = planSubmission(state, roster, message, options, attachment.image);
   const canSubmit = Boolean(
     plan.command &&
-    !attachment.error &&
-    !attachment.loading &&
-    (!attachment.image || plan.mode === 'ask'),
+    (plan.mode === 'join' ||
+      (!attachment.error && !attachment.loading && (!attachment.image || plan.mode === 'ask'))),
   );
 
   function compose(text: string) {
@@ -44,14 +50,19 @@ export function useComposer(
       if (!window.confirm(`연결된 AI 전체(${names})에 파일과 질문을 보낼까요?`)) return;
     }
     if (!send(plan.command)) return;
-    attachment.clear();
+    if (plan.mode !== 'join') {
+      setComment(undefined);
+      attachment.clear();
+      setOptions({ ...options, share: undefined, follow: false });
+    }
     onSent();
     setMessage('');
-    if (plan.mode !== 'join') setOptions({ ...options, share: undefined, follow: false });
   }
 
   return {
     attachment,
+    unsentComment: discussion ? undefined : comment?.text,
+    hasSavedDraft: Boolean(discussion && (draft || attachment.image || attachment.loading)),
     canSubmit,
     message,
     setMessage,

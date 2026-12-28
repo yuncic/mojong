@@ -190,6 +190,69 @@ body {
 .panel form > small {
   margin-bottom: 6px;
 }
+.panel form {
+  container-type: inline-size;
+}
+.unsent {
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.unsent summary {
+  color: var(--leaf);
+  cursor: pointer;
+}
+.unsent p {
+  max-height: 5lh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: all;
+}
+.panel form .suggestion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  margin-bottom: 10px;
+  border: 1px solid #d5e6d3;
+  border-radius: 16px;
+  padding: 12px 8px 12px 16px;
+  background: var(--mist);
+  text-align: left;
+  text-wrap: pretty;
+}
+.suggestion small {
+  margin-top: 2px;
+  word-break: keep-all;
+}
+.suggestion button {
+  font-size: 13px;
+  font-weight: 600;
+}
+.panel form .dismiss {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  background: transparent;
+  color: var(--leaf);
+  border-color: transparent;
+}
+.panel form .dismiss:hover {
+  background: white;
+}
+@container (max-width: 540px) {
+  .panel form .suggestion {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 10px 12px;
+  }
+  .suggestion .dismiss {
+    grid-area: 1 / 2;
+    align-self: start;
+    margin: -4px -6px 0 0;
+  }
+  .suggestion button:first-of-type {
+    grid-column: 1 / -1;
+    padding-block: 7px;
+  }
+}
 .expand {
   display: grid;
   place-items: center;
