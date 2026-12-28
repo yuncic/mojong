@@ -451,7 +451,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       participants: speakers.map((member) => names[member]).join(', '),
     };
     state.notice = '';
-    appendRow({ name: '나', text: answers ? 'AI끼리 토론하기' : topic });
+    appendRow({ name: '나', text: answers ? '이 답변으로 토론하기' : topic });
     speak(firstSpeaker);
   }
 

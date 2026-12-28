@@ -43,13 +43,16 @@ export function useComposer(
     compose(`${prefix} ${plan.draft.prompt}`);
   }
 
-  function submit() {
-    if (!canSubmit || !plan.command) return;
-    if (attachment.image && plan.mode === 'ask' && plan.broadcast) {
+  const topicCommand = plan.mode === 'ask' ? plan.debate.command : undefined;
+
+  function submit(intent: 'default' | 'topic' = 'default') {
+    const command = intent === 'topic' ? topicCommand : plan.command;
+    if (!canSubmit || !command) return;
+    if (attachment.image && command.type === 'ask' && plan.mode === 'ask' && plan.broadcast) {
       const names = roster.connected.map((member) => roster.names[member]).join(', ');
       if (!window.confirm(`연결된 AI 전체(${names})에 파일과 질문을 보낼까요?`)) return;
     }
-    if (!send(plan.command)) return;
+    if (!send(command)) return;
     if (plan.mode !== 'join') {
       setComment(undefined);
       attachment.clear();
@@ -64,6 +67,7 @@ export function useComposer(
     unsentComment: discussion ? undefined : comment?.text,
     hasSavedDraft: Boolean(discussion && (draft || attachment.image || attachment.loading)),
     canSubmit,
+    canStartTopic: canSubmit && Boolean(topicCommand),
     message,
     setMessage,
     input,

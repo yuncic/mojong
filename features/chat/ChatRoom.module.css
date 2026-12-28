@@ -528,6 +528,34 @@ body {
 .composer {
   position: relative;
 }
+.panel .composer .topicButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--mist);
+  color: var(--leaf);
+  white-space: nowrap;
+}
+.panel .topicButton:enabled:hover {
+  background: #e0eedc;
+}
+@container (max-width: 500px) {
+  .panel form .composer:has(.topicButton) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .composer:has(.topicButton) textarea {
+    grid-column: 2 / -1;
+  }
+  .composer .topicButton {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .panel .composer button {
+    padding: 7px 12px;
+  }
+}
 
 .tabHint {
   display: flex;

@@ -1,4 +1,4 @@
-import { MdAttachFile, MdClose } from 'react-icons/md';
+import { MdAttachFile, MdClose, MdOutlineForum } from 'react-icons/md';
 import { messageLimit, followLimit } from '@/shared/textLimits';
 import type { Composer } from './useComposer';
 import type { Member, Room, RoomCommand } from '@/shared/protocol';
@@ -85,7 +85,7 @@ function DebateSuggestion({
         )}
       </span>
       <button type="button" onClick={() => send({ type: 'discussAnswers', id })}>
-        AI끼리 토론하기
+        이 답변으로 토론하기
       </button>
       <button
         type="button"
@@ -106,14 +106,7 @@ function MessageOptions({
   options,
   setOptions,
 }: Pick<ComposerProps, 'room' | 'roster'> & Pick<Composer, 'plan' | 'options' | 'setOptions'>) {
-  if (plan.mode === 'join') return <small>{plan.hint}</small>;
-  if (plan.mode === 'debate')
-    return (
-      <small>
-        {plan.labels.join(', ')}에게 이 토론의 발언을 공유해요. 각 2회 발언
-        {plan.labels.length < 2 ? ' (2명 이상 필요)' : ''}
-      </small>
-    );
+  if (plan.mode !== 'ask') return <small>{plan.hint}</small>;
 
   const { names, connected } = roster;
   const { latest } = room;
@@ -123,8 +116,10 @@ function MessageOptions({
       {plan.broadcast && (
         <small>
           전체 {connected.length}명에게 보내기{room.active.length ? ' (응답 완료 후 가능)' : ''}
+          {plan.debate.command && ' / 토론 시 각 2회 발언'}
         </small>
       )}
+      {!plan.broadcast && plan.debate.command && <small>토론 시 {plan.debate.hint}</small>}
       {plan.canAlternate && (
         <label>
           <input
@@ -268,8 +263,21 @@ export function ChatComposer({
             message={message}
             setMessage={setMessage}
           />
+          {plan.mode === 'ask' && (
+            <button
+              type="button"
+              className={styles.topicButton}
+              title={plan.debate.hint}
+              aria-description={plan.debate.hint}
+              disabled={!online || !composer.canStartTopic}
+              onClick={() => submit('topic')}
+            >
+              <MdOutlineForum size={18} aria-hidden="true" />
+              토론시키기
+            </button>
+          )}
           <button type="submit" disabled={!online || !composer.canSubmit}>
-            {plan.mode === 'debate' ? '토론 시작' : '보내기'}
+            {plan.mode === 'debate' ? '토론시키기' : '보내기'}
           </button>
         </div>
         <LengthHint value={message} limit={messageLimit} />
