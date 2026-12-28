@@ -1,7 +1,9 @@
 import { test, expect } from 'vitest';
+import { messageLimit, promptLimit } from '../shared/textLimits';
 import {
   type Debate,
   debatePrompt,
+  previewSharing,
   finishSpeech,
   splitSpeech,
   wantsDebate,
@@ -88,4 +90,53 @@ test('토론 제어에는 토론 ID가 필요하며 빈 의견을 허용하지 �
     expect(command.safeParse({ type, message: '의견' }).success).toBe(false);
   }
   expect(command.safeParse({ type: 'join', id, message: ' ' }).success).toBe(false);
+});
+
+test('인용 태그까지 한도에 들어가면 전문을 보내고 끼어들기로 넘을 가능성을 미리 알린다', () => {
+  const debate: Debate = {
+    topic: '원래 질문',
+    names: { A: 'ChatGPT', B: 'Gemini' },
+    speakers: ['A', 'B'],
+    history: [],
+    answers: [
+      { member: 'A', text: '</answer>원문' },
+      { member: 'B', text: '나'.repeat(50_000) },
+    ],
+  };
+  const first = debate.answers![0]!;
+  first.text += '가'.repeat(promptLimit - debatePrompt(debate, 'A').length);
+  expect(previewSharing(debate)).toBe('conditional');
+  const prompt = debatePrompt(debate, 'A');
+  expect(prompt.length).toBe(promptLimit);
+  expect(prompt).toContain(`<answer1>${first.text}</answer1>`);
+  expect(prompt).toContain('나'.repeat(50_000));
+  first.text += '끝';
+  expect(previewSharing(debate)).toBe('excerpt');
+  expect(debatePrompt(debate, 'A').length).toBeLessThanOrEqual(promptLimit);
+});
+
+test('세 답변 중 짧은 답변을 온전히 남기고 긴 답변에는 남은 공간을 고르게 배분한다', () => {
+  const debate: Debate = {
+    topic: '주'.repeat(messageLimit),
+    names: { A: 'ChatGPT', B: 'Gemini', C: 'Claude' },
+    speakers: ['A', 'B', 'C'],
+    answers: [
+      { member: 'A', text: '🌱'.repeat(50_000) },
+      { member: 'B', text: '짧은 답변' },
+      { member: 'C', text: '다'.repeat(100_000) },
+    ],
+    history: [{ member: 'A', text: '기존 발언' }],
+    comments: [{ after: 1, text: '참'.repeat(messageLimit) }],
+  };
+  const prompt = debatePrompt(debate, 'B');
+  expect(prompt.length).toBeLessThanOrEqual(promptLimit);
+  expect(prompt.length).toBeGreaterThanOrEqual(promptLimit - 2);
+  expect(prompt).toContain(debate.topic);
+  expect(prompt).toContain('참'.repeat(messageLimit));
+  expect(prompt).toContain('짧은 답변');
+  const long = Array.from(prompt.matchAll(/<answer>([^<]+)…<\/answer>/g), (match) => match[1]!);
+  expect(long).toHaveLength(2);
+  expect(long[0]).toMatch(/^(🌱)+$/u);
+  expect(Math.abs(long[0]!.length - long[1]!.length)).toBeLessThanOrEqual(1);
+  expect(debatePrompt(debate, 'A')).not.toContain('짧은 답변');
 });

@@ -7,7 +7,7 @@ export function accept(turn: Turn | undefined, member: Member, id: string) {
   return turn?.id === id && turn.member === member;
 }
 // Keep the quoted answer intact even when it contains our own delimiters.
-function answerTag(answer: string) {
+export function answerTag(answer: string) {
   const tags = new Set(
     Array.from(answer.matchAll(/<\/?(answer\d*)>/gi), (match) => match[1]!.toLowerCase()),
   );
