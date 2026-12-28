@@ -22,6 +22,7 @@ export default defineConfig({
   },
   modules: ['@wxt-dev/module-react'],
   manifest: {
+    name: '모종(mojong)',
     icons,
     permissions: ['storage'],
     action: { default_title: '모종 열기', default_icon: icons },
