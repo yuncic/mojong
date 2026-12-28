@@ -138,6 +138,17 @@ try {
   console.log('PASS delayed group replies, no automatic requests, chat and 360px side panel');
 
   if (!baseline) {
+    await panel.setViewportSize({ width: 320, height: 560 });
+    await input(panel).fill('배송비는 얼마일까?');
+    for (const action of [suggestion(panel), debate(panel), button(panel, '보내기')]) {
+      const rect = await action.boundingBox();
+      assert(
+        rect && rect.y >= 0 && rect.y + rect.height <= 560,
+        '작은 패널에서도 버튼이 보여야 함',
+      );
+    }
+    await input(panel).fill('');
+    await panel.setViewportSize({ width: 360, height: 920 });
     await button(panel, '토론 제안 닫기').click();
     await suggestion(room).waitFor({ state: 'hidden' });
   }

@@ -525,6 +525,18 @@ body {
 .panel:not(.page) [role='log'] {
   min-height: 90px;
 }
+@media (max-height: 640px) {
+  .panel:not(.page):has(.suggestion) {
+    gap: 4px;
+  }
+  .panel:not(.page):has(.suggestion) [role='log'] {
+    min-height: 60px;
+  }
+  .panel:not(.page) form .suggestion {
+    padding-block: 6px;
+    margin-bottom: 4px;
+  }
+}
 .composer {
   position: relative;
 }
