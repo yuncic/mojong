@@ -10,7 +10,8 @@ function readResponse(response: HTMLElement) {
     : response;
   const text = answer.innerText.trim();
   if (!text) return;
-  return { text, markdown: readMarkdownResponse(answer)?.markdown ?? text };
+  // 알 수 없는 위젯이 있으면 innerText를 Markdown으로 다시 해석하지 않는다.
+  return { text, markdown: readMarkdownResponse(answer)?.markdown ?? '' };
 }
 
 function hasAnswerCopy(response: HTMLElement, requireLayout: boolean) {

@@ -44,6 +44,13 @@ test('ChatGPT 본문 끝의 문단이 선택되어도 앞의 표와 원문을 �
   expect(result?.markdown).toMatch(/끝$/);
 });
 
+test('ChatGPT의 알 수 없는 위젯이 포함되면 일반 텍스트로 표시한다', () => {
+  const response = answer('<custom-widget>[참고]: https://example.org</custom-widget>');
+  const text = '[참고]: https://example.org';
+  Object.defineProperty(response, 'innerText', { value: text });
+  expect(chatgpt.readResponse(response)).toEqual({ text, markdown: '' });
+});
+
 test('제목, 인용문, 목록과 링크의 서식은 전달 원문에 섞이지 않는다', () => {
   const response = answer(
     '<h2>견적</h2><blockquote>첫 줄<br>둘째 줄</blockquote>' +

@@ -12,14 +12,26 @@ function tableCell(markdown: string) {
   return markdown.trim().replace(/\n+/g, ' ').replaceAll('|', '\\|');
 }
 
-// 사이트가 이미 서식으로 변환한 문단과 셀에서는 일반 문자를 다시 문법으로 해석하지 않는다.
+// HTML로 렌더링된 내용은 태그만 서식으로 바꾸고 글자는 그대로 표시한다.
 function escapeLiteral(text: string) {
   return text
     .replace(/[\\`*_[\]<>~#&]/g, '\\$&')
-    .replace(
-      /^(\s*)([-+=]|\d+[.)])(?=\s|$)/gm,
-      (_, indent: string, marker: string) => `${indent + marker.slice(0, -1)}\\${marker.slice(-1)}`,
-    );
+    .replace(/^([ \t]*)([-+=])/gm, '$1\\$2')
+    .replace(/^([ \t]*\d+)([.)])(?=\s|$)/gm, '$1\\$2');
+}
+
+// 강조 안쪽의 기호와 바깥쪽의 글자가 맞닿으면 CommonMark가 별표를 일반 문자로 읽는다.
+// 바깥 글자 하나만 문자 참조로 쓰면 표시되는 문장과 전달 원문은 바뀌지 않는다.
+function characterReference(letter: string) {
+  return `&#${letter.codePointAt(0)};`;
+}
+
+// 태그가 전혀 없는 답변에서도 표 구분선, 제목, 목록, 인용, 코드 블록은 원문으로 파싱한다.
+// 별표나 링크 정의 한 줄만으로는 일반 문구와 Markdown 원문을 구분할 수 없다.
+function hasMarkdownBlock(text: string) {
+  const tableDivider = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*\|/m;
+  const blockStart = /^ {0,3}(?:#{1,6}[ \t]|>[ \t]|`{3,}|~{3,}|(?:[-+*]|\d+[.)])[ \t])/m;
+  return tableDivider.test(text) || blockStart.test(text);
 }
 
 function isExcluded(element: Element) {
@@ -37,13 +49,23 @@ export function readMarkdownResponse(
   skipBlock?: (block: Element) => boolean,
 ) {
   let complete = true;
+  let hasRenderedContent = false;
 
   function children(element: Element) {
     const result = content('');
+    let afterEmphasisEndingInSymbol = false;
     for (const child of element.childNodes) {
       const part = read(child);
       result.text += part.text;
-      result.markdown += part.markdown;
+      if (!part.markdown) continue;
+      if (element === response && child instanceof Element) hasRenderedContent = true;
+      if (part.markdown.startsWith('*') && /^[\p{P}\p{S}]/u.test(part.text)) {
+        result.markdown = result.markdown.replace(/[\p{L}\p{N}]$/u, characterReference);
+      }
+      result.markdown += afterEmphasisEndingInSymbol
+        ? part.markdown.replace(/^[\p{L}\p{N}]/u, characterReference)
+        : part.markdown;
+      afterEmphasisEndingInSymbol = part.markdown.endsWith('*') && /[\p{P}\p{S}]$/u.test(part.text);
     }
     return result;
   }
@@ -93,10 +115,7 @@ export function readMarkdownResponse(
   function read(node: Node): ReturnType<typeof content> {
     if (node.nodeType === Node.TEXT_NODE) {
       const text = node.textContent ?? '';
-      const literal = node.parentElement?.closest(
-        'p,th,td,li,h1,h2,h3,h4,h5,h6,blockquote,a,strong,em,b,i',
-      );
-      return content(text, literal ? escapeLiteral(text) : text);
+      return content(text, escapeLiteral(text));
     }
     if (!(node instanceof Element) || isExcluded(node)) return content('');
 
@@ -169,5 +188,7 @@ export function readMarkdownResponse(
   }
 
   const { text, markdown } = children(response);
-  if (complete && text.trim()) return content(text.trim(), markdown.trim());
+  if (!complete || !text.trim()) return;
+  const rawMarkdown = !hasRenderedContent && hasMarkdownBlock(text);
+  return content(text.trim(), rawMarkdown ? text.trim() : markdown.trim());
 }

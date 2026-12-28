@@ -9,6 +9,49 @@ import type { Room } from '@/shared/protocol';
 
 afterEach(cleanup);
 
+test('답변 최상위에 바로 놓인 일반 텍스트도 참고 문구와 별표를 잃지 않는다', () => {
+  const answer = document.createElement('div');
+  answer.textContent = '[참고]: https://example.org\n*문자 그대로*';
+  const result = readMarkdownResponse(answer)!;
+  const { container } = render(<AnswerMarkdown source={result.markdown} />);
+  expect(container.textContent).toBe(answer.textContent);
+});
+
+test('일반 div와 span의 참고 문구, 별표, 목록 기호를 문법으로 해석하지 않는다', () => {
+  const answer = document.createElement('div');
+  answer.innerHTML =
+    '<div>[참고]: https://example.org</div><div><span>*문자 그대로*</span></div>' +
+    '<div>1. 첫 항목</div><div>---</div><div>**금액**과 <strong>실제 강조</strong></div>';
+  const result = readMarkdownResponse(answer)!;
+  const { container, queryByRole } = render(<AnswerMarkdown source={result.markdown} />);
+  expect(container.textContent).toContain('[참고]: https://example.org');
+  expect(container.textContent).toContain('*문자 그대로*');
+  expect(container.textContent).toContain('1. 첫 항목');
+  expect(container.textContent).toContain('---');
+  expect(queryByRole('heading')).toBeNull();
+  expect(container.textContent).toContain('**금액**과 실제 강조');
+  expect(container.querySelectorAll('strong')).toHaveLength(1);
+  expect(container.querySelector('em')).toBeNull();
+  expect(queryByRole('list')).toBeNull();
+  expect(result.text).toContain('[참고]: https://example.org');
+  expect(result.text).toContain('*문자 그대로*');
+});
+
+test('기호로 끝난 강조에 한글이 붙어도 글자와 강조 범위를 유지한다', () => {
+  const answer = document.createElement('div');
+  answer.innerHTML =
+    '<p>할인은 <span><strong>10%</strong></span>입니다. <em>배송(무료)</em><span>예요.</span></p>' +
+    '<p>조건은<b>(주말)</b>이에요. <code>**10%**입니다.</code></p>';
+  const result = readMarkdownResponse(answer)!;
+  const { container } = render(<AnswerMarkdown source={result.markdown} />);
+  expect(container.querySelector('strong')?.textContent).toBe('10%');
+  expect(container.querySelector('em')?.textContent).toBe('배송(무료)');
+  expect(container.querySelector('p')?.textContent).toBe('할인은 10%입니다. 배송(무료)예요.');
+  expect(container.querySelector('p:last-child strong')?.textContent).toBe('(주말)');
+  expect(container.querySelector('code')?.textContent).toBe('**10%**입니다.');
+  expect(result.text).toBe('할인은 10%입니다. 배송(무료)예요.\n조건은(주말)이에요. **10%**입니다.');
+});
+
 test('이미 렌더링된 견적의 리터럴, 코드와 숨긴 행을 구분한다', () => {
   const answer = document.createElement('div');
   answer.innerHTML = String.raw`<p>[참고]: https://example.org</p>
