@@ -240,6 +240,44 @@ try {
     assert.deepEqual(await counts(), [7, 6, 2]);
     assert.equal(await suggestion(room).count(), 0);
     console.log('PASS direct topic debate with two mentions, without sharing previous answers');
+
+    await button(panel, '첨부 파일 제거').click();
+    const attempts = [
+      { page: room, subject: '설치비' },
+      { page: panel, subject: '보관료' },
+    ];
+    for (const { page, subject } of attempts) {
+      await input(page).fill(`@ChatGPT @Gemini ${subject}`);
+    }
+    // 한 작업 안에서 두 버튼을 눌러 첫 요청의 결과가 다른 화면에 도착하기 전에 모두 보낸다.
+    await room.evaluate(() => {
+      const sidepanel = chrome.extension
+        .getViews()
+        .find((view) => view.location.pathname === '/sidepanel.html');
+      for (const view of [window, sidepanel]) {
+        const start = Array.from(view.document.querySelectorAll('form button')).find(
+          (node) => node.textContent.trim() === '토론시키기',
+        );
+        if (!start || start.disabled) throw new Error('두 화면 모두 토론을 시작할 수 있어야 해요.');
+        start.click();
+      }
+    });
+    for (const { page } of attempts) await button(page, '일시정지').waitFor();
+    const received = await chatGPT.questions.nth(7).textContent();
+    const accepted = attempts.filter(({ subject }) => received.includes(subject));
+    assert.equal(accepted.length, 1);
+    assert.deepEqual(await counts(), [8, 6, 2]);
+    await chatGPT.reply('첫 의견 NEXT=B');
+    await gemini.reply('다른 의견 NEXT=A');
+    await chatGPT.reply('보충 의견 NEXT=B');
+    await gemini.reply('결론');
+    for (const { page, subject } of attempts) {
+      await page.getByText('토론 완료 4회 발언').waitFor();
+      const expected = page === accepted[0].page ? '' : `@ChatGPT @Gemini ${subject}`;
+      assert.equal(await input(page).inputValue(), expected);
+    }
+    assert.deepEqual(await counts(), [9, 8, 2]);
+    console.log('PASS concurrent starts run one debate and preserve the rejected draft');
   }
 
   await input(room).fill('@ChatGPT @Gemini 다른 견적도 토론해 봐.');

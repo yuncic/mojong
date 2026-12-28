@@ -142,6 +142,16 @@ try {
     chrome.tabs.onActivated.addListener(({ tabId }) => window.activations.push(tabId));
     return tab.id;
   });
+  // 답변 수신과 탭 복귀는 별개다. 직접 포커스를 옮기지 않고 실제 복귀를 기다린다.
+  async function expectReturn(activations) {
+    await room.waitForFunction(
+      (count) => document.hasFocus() && window.activations.length >= count,
+      activations.length,
+      { polling: 250 },
+    );
+    assert.equal(await activeId(), roomId);
+    assert.deepEqual(await room.evaluate(() => window.activations), activations);
+  }
   await room.getByText('중계 연결됨').nth(2).waitFor();
   assert(await claude.evaluate(() => document.hidden));
   const input = room.getByLabel('메시지', { exact: true });
@@ -167,7 +177,8 @@ try {
   );
   assert.equal(await geminiEditor.textContent(), await gemini.evaluate(() => window.prompts[0]));
   await room.getByText('토론 완료 6회 발언').waitFor();
-  assert.equal(await activeId(), roomId);
+  const expectedActivations = [otherId, roomId, claudeId, roomId, geminiId, roomId];
+  await expectReturn(expectedActivations);
   const prompts = await chatGPT.evaluate(() => window.prompts);
   assert.equal(prompts.length, 2);
   assert.match(prompts[0], /기본 견적은 한빛이 유리해요/);
@@ -178,8 +189,6 @@ try {
   const claudePrompts = await claude.evaluate(() => window.prompts);
   assert.equal(claudePrompts.length, 2);
   assert.match(claudePrompts[1], /운반비도 확인하세요/);
-  const expectedActivations = [otherId, roomId, claudeId, roomId, geminiId, roomId];
-  assert.deepEqual(await room.evaluate(() => window.activations), expectedActivations);
   console.log('PASS Claude and Gemini each return once and complete all six speeches');
 
   await input.fill('@Claude 확인 부탁해.');
@@ -209,13 +218,7 @@ try {
   await room.getByText('철거비는 5만 원이에요.', { exact: true }).waitFor();
   await room.getByText('완료', { exact: true }).waitFor();
   const finalActivations = [...expectedActivations, claudeId, roomId];
-  await room.waitForFunction(
-    (count) => document.hasFocus() && window.activations.length >= count,
-    finalActivations.length,
-    { polling: 250 },
-  );
-  assert.equal(await activeId(), roomId);
-  assert.deepEqual(await room.evaluate(() => window.activations), finalActivations);
+  await expectReturn(finalActivations);
   assert.deepEqual(await claude.evaluate(() => window.prompts.slice(3)), [followUp]);
   assert.equal(await claude.locator('.question').last().textContent(), followUp);
   console.log('PASS same Claude chat waits for the editor to clear, reveals once and returns');
