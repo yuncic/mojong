@@ -1,7 +1,8 @@
 import { expect, test, vi } from 'vitest';
 import { createSession } from '@/features/chat/background/session';
 import type { History } from '@/features/chat/background/history';
-import type { Member, Room, TabRequest } from '@/shared/protocol';
+import type { Member, Room, RoomCommand, TabRequest } from '@/shared/protocol';
+import { messageLimit } from '@/shared/textLimits';
 
 function setup() {
   const updates: Room[] = [];
@@ -66,16 +67,46 @@ test('웹 탭이 중단을 확인할 때까지 다음 전송을 막고 이전 �
   session.dispatch({ type: 'stop' });
   expect(latest()?.peers.A?.ready).toBe(false);
   const ask = { type: 'ask', message: '@A 다시 질문', follow: '' } as const;
-  session.dispatch(ask);
+  expect(session.dispatch(ask)).toBe(false);
   expect(first.messages.map((event) => event.type)).toEqual(['start', 'cancel']);
   session.receive(first.tab, { type: 'status', ready: true, model: 'chatgpt' });
-  session.dispatch(ask);
+  expect(session.dispatch(ask)).toBe(true);
   expect(first.messages.at(-1)).toMatchObject({ type: 'start', prompt: '다시 질문' });
   session.receive(first.tab, { type: 'snapshot', id, text: '늦은 응답' });
   session.receive(first.tab, { type: 'done', id });
   expect(latest()?.rows.at(-1)?.text).toBe('');
   expect(second.messages).toHaveLength(0);
   session.stopAll('종료');
+});
+
+test('참여 탭이 끊기면 토론을 거절하고 두 화면에서 동시에 시작하면 첫 주제만 접수한다', () => {
+  const { session, second, connect, latest } = setup();
+  session.stopAll('종료');
+  const debate: RoomCommand = { type: 'debate', speakers: ['A', 'B'], topic: '첫 주제' };
+  session.disconnect(second.tab);
+  expect(session.dispatch(debate)).toBe(false);
+  expect(latest()?.discussion).toBeUndefined();
+
+  connect('B');
+  expect(session.dispatch(debate)).toBe(true);
+  expect(session.dispatch({ ...debate, topic: '다른 주제' })).toBe(false);
+  expect(latest()?.rows.at(-2)?.text).toBe('첫 주제');
+  session.stopAll('종료');
+});
+
+test('현재 토론에 접수한 발언만 기록하고 한도 초과와 중단 후 발언은 거절한다', () => {
+  const { session, latest } = setup();
+  session.stopAll('종료');
+  session.dispatch({ type: 'debate', speakers: ['A', 'B'], topic: '견적 비교' });
+  const id = latest()?.discussion?.id;
+  if (!id) throw new Error('토론 시작 실패');
+  const join = { type: 'join', id, message: '배송비도 포함해 줘' } as const;
+  expect(session.dispatch(join)).toBe(true);
+  expect(session.dispatch({ ...join, message: '가'.repeat(messageLimit) })).toBe(false);
+  session.dispatch({ type: 'stop' });
+  expect(session.dispatch(join)).toBe(false);
+  expect(latest()?.rows.at(-1)?.text).toBe(join.message);
+  expect(latest()?.rows.filter((row) => row.text === join.message)).toHaveLength(1);
 });
 
 test('지연 안내는 현재 탭과 턴에만 표시하고 완료 전에는 답변을 전달하지 않는다', () => {
