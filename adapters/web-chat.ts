@@ -1,5 +1,5 @@
 import { watchFailures } from './web/failures';
-import { answerLimit } from '@/shared/textLimits';
+import { answerLimit, markdownLimit } from '@/shared/textLimits';
 import type { Attachment } from '@/shared/attachment';
 import { attachedPreview, hasAttachment, pasteAttachment } from './web/attachment';
 import { watchHiddenTurn, recheckHiddenResponse } from './web/hiddenTurn';
@@ -10,6 +10,12 @@ import { siteFor } from './web/sites';
 import { normalize, readEditor, stopButton, visible } from './web/dom';
 import { waitForCancellation } from './web/cancellation';
 import { draftWarning, trackConversation } from './web/conversation';
+
+function displayMarkdown(text: string, source: string) {
+  if (!source || source.length > markdownLimit) return;
+  if (source === text) return true;
+  return source;
+}
 
 type Job = {
   readFailure: ReturnType<typeof watchFailures>;
@@ -27,6 +33,7 @@ type Job = {
   phase: 'attaching' | 'filling' | 'ready' | 'clicked' | 'posted';
   filledAt?: number;
   text: string;
+  markdown?: string | true;
 
   imageSentFrom?: string;
   stopRecheck?: () => void;
@@ -288,8 +295,9 @@ export function observeWebChat(
   }
 
   function updateResponse(job: Job, response: HTMLElement) {
-    const content = site.readResponse ? site.readResponse(response) : response.innerText;
-    const text = content?.trim();
+    const content = site.readResponse(response);
+    if (!content) return resetSettle();
+    const text = content.text.trim();
     const hasStop = Boolean(stopButton());
     if (!text) return resetSettle();
     if (text.length > answerLimit) {
@@ -298,11 +306,13 @@ export function observeWebChat(
       cancel(job);
       return;
     }
-    if (text !== job.text) {
+    const markdown = displayMarkdown(text, content.markdown.trim());
+    if (text !== job.text || markdown !== job.markdown) {
       resetSettle();
       job.hint?.restart();
       job.text = text;
-      emit({ type: 'snapshot', id: job.id, text });
+      job.markdown = markdown;
+      emit({ type: 'snapshot', id: job.id, text, markdown });
     }
     let delay = site.settleDelay ?? 0;
     if (hasStop || !site.hasCompleted(response)) {
@@ -345,6 +355,8 @@ export function observeWebChat(
       'id',
       'type',
       'title',
+      'href',
+      'start',
       'data-testid',
       'data-message-id',
       'hidden',

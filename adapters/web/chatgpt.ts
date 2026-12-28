@@ -1,4 +1,17 @@
 import type { Site } from './dom';
+import { readMarkdownResponse } from './markdownResponse';
+
+function readResponse(response: HTMLElement) {
+  // The accessible label can match a paragraph after the table in the same answer.
+  const answer = response.matches('p, table')
+    ? (response.closest<HTMLElement>(
+        '.markdown, [aria-label="DIL content"], [data-chatgpt-assistant-response] > h4 + div, [aria-label="ChatGPT의 말:"], [aria-label="ChatGPT said:"]',
+      ) ?? response)
+    : response;
+  const text = answer.innerText.trim();
+  if (!text) return;
+  return { text, markdown: readMarkdownResponse(answer)?.markdown ?? text };
+}
 
 function hasAnswerCopy(response: HTMLElement, requireLayout: boolean) {
   if (response.closest('[aria-busy=true]') || response.querySelector('[aria-busy=true]'))
@@ -33,9 +46,10 @@ export const chatgpt: Site = {
   question:
     '.bg-user-message .whitespace-pre-wrap, [aria-label="나의 말:"] p, [aria-label="You said:"] p, [data-message-author-role="user"], [data-turn="user"]',
   response:
-    '[data-chatgpt-assistant-response] > h4 + div, [aria-label="DIL content"], [aria-label="ChatGPT의 말:"] p, [aria-label="ChatGPT said:"] p, [data-message-author-role="assistant"] .markdown, [data-turn="assistant"] .markdown, [data-message-author-role="assistant"]',
+    '[data-chatgpt-assistant-response] > h4 + div, [aria-label="DIL content"], :is([aria-label="ChatGPT의 말:"], [aria-label="ChatGPT said:"]) :is(p, table), [data-message-author-role="assistant"] .markdown, [data-turn="assistant"] .markdown, [data-message-author-role="assistant"]',
   extraQuestions: '[aria-label="대화"] p,[aria-label="Conversation"] p',
   readEditor,
+  readResponse,
   responseKey(node) {
     return (
       node
