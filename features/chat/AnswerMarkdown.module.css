@@ -1,0 +1,118 @@
+.answer {
+  --border: #cedfce;
+  white-space: normal;
+}
+
+.answer :where(p, ul, ol, blockquote, pre, hr, .tableScroll) {
+  margin: 0.7em 0;
+}
+
+.answer :where(p, li) {
+  white-space: pre-line;
+}
+
+.answer :where(h1, h2, h3, h4, h5, h6) {
+  margin: 1em 0 0.4em;
+  font-size: 1.08em;
+  line-height: 1.4;
+}
+
+.answer :where(h1, h2) {
+  font-size: 1.2em;
+}
+
+.answer :where(ul, ol) {
+  padding-inline-start: 1.6em;
+}
+
+.answer li :where(ul, ol) {
+  margin-block: 0.2em;
+}
+
+.answer a {
+  color: var(--leaf);
+  text-underline-offset: 0.18em;
+}
+
+.answer blockquote {
+  border-inline-start: 3px solid var(--leaf);
+  padding-inline-start: 0.9em;
+}
+
+.answer hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.answer code {
+  font:
+    0.93em/1.55 ui-monospace,
+    monospace;
+}
+
+.answer :not(pre) > code {
+  background: #dcebdc;
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+
+.answer pre {
+  overflow-x: auto;
+  background: var(--ink);
+  color: white;
+  padding: 0.85em 1em;
+  border-radius: 10px;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: white;
+}
+
+.tableScroll:focus-visible {
+  outline: 2px solid var(--leaf);
+  outline-offset: 2px;
+}
+
+.answer table {
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  font-size: 0.95em;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.answer :where(th, td) {
+  padding: 0.66em 0.9em;
+  max-width: min(22em, 60cqi);
+  vertical-align: top;
+  word-break: keep-all;
+}
+
+.answer th {
+  background: #dcebdc;
+  color: var(--ink);
+}
+
+.answer tr + tr td,
+.answer tbody tr:first-child td {
+  border-top: 1px solid var(--border);
+}
+
+.answer :where(th, td) + :where(th, td) {
+  border-inline-start: 1px solid var(--border);
+}
+
+.answer > :first-child,
+.answer blockquote > :first-child {
+  margin-block-start: 0;
+}
+
+.answer > :last-child,
+.answer blockquote > :last-child {
+  margin-block-end: 0;
+}

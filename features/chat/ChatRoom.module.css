@@ -30,7 +30,8 @@ body {
   object-fit: contain;
   border-radius: 14px;
 }
-.panel strong {
+.panel header strong,
+.dropZone strong {
   font-size: 22px;
   letter-spacing: -1px;
 }
@@ -83,7 +84,7 @@ body {
   text-align: center;
   word-break: keep-all;
 }
-.panel h2 {
+.panel aside h2 {
   font-size: 17px;
   color: var(--ink);
 }
@@ -96,7 +97,7 @@ body {
   margin-left: auto;
   text-align: right;
 }
-.panel article b {
+.panel article > b {
   font-size: 12px;
 }
 .author {
@@ -109,7 +110,7 @@ body {
   height: 32px;
   flex: none;
 }
-.panel article:has(.author) p {
+.panel article:has(.author) > .bubble {
   width: fit-content;
   box-sizing: border-box;
   max-width: 100%;
@@ -135,7 +136,8 @@ body {
     grid-column: 2;
   }
 }
-.panel article p {
+.panel article > .bubble {
+  min-width: 0;
   white-space: pre-wrap;
   margin: 4px 0;
   padding: 12px;
@@ -143,7 +145,7 @@ body {
   border: 1px solid #e1e8df;
   border-radius: 4px 16px 16px;
 }
-.panel article[data-speaker='나'] p {
+.panel article[data-speaker='나'] > .bubble {
   background: var(--mist);
   border-radius: 16px 4px 16px 16px;
 }
@@ -236,14 +238,14 @@ body {
   padding: 24px 16px;
   gap: 6px;
 }
-.page h3 {
+.page section h3 {
   display: flex;
   justify-content: space-between;
   font-size: 14px;
   align-items: center;
   margin: 0 8px 12px;
 }
-.page h3 span {
+.page section h3 span {
   font-size: 12px;
   color: var(--leaf);
   font-weight: 500;
@@ -307,7 +309,7 @@ body {
   padding-block: 18px;
 }
 
-.page h2 {
+.page aside h2 {
   font-size: 28px;
   letter-spacing: -1px;
   margin: 14px 0 2px;
@@ -330,15 +332,15 @@ body {
   margin: 20px 0;
   max-width: 86%;
 }
-.page article b {
+.page article > b {
   font-size: 14px;
 }
-.page article p {
+.page article > .bubble {
   padding: 14px 18px;
   width: fit-content;
   text-align: left;
 }
-.page article[data-speaker='나'] p {
+.page article[data-speaker='나'] > .bubble {
   margin-left: auto;
 }
 .page footer {
@@ -399,13 +401,13 @@ body {
   .page .member {
     flex-direction: column;
   }
-  .page h3 {
+  .page section h3 {
     display: none;
   }
   .page section > button {
     margin: 0;
   }
-  .page h2 {
+  .page aside h2 {
     font-size: 21px;
   }
   .page form {
