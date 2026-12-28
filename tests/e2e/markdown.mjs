@@ -8,12 +8,16 @@ const quotes = [
   ['한빛', '250,000원', '설치와 배송', '주말 방문 30,000원'],
   ['다온', '280,000원', '설치, 배송, 철거', '없음'],
 ];
-const html = `<h3>견적 비교</h3><table>${quotes
+const htmlTable = `<h3>견적 비교</h3><table>${quotes
   .map((row, index) => {
     const tag = index ? 'td' : 'th';
     return `<tr>${row.map((value) => `<${tag}>${value}</${tag}>`).join('')}</tr>`;
   })
-  .join('')}</table><p><strong>한빛</strong>이 기본 비용이 더 저렴합니다.</p>`;
+  .join('')}</table>`;
+const html =
+  htmlTable +
+  '<div>[참고]: https://example.org</div><div><span>*별도 문의*</span></div>' +
+  '<p>할인은 <strong>10%</strong>입니다.</p><p><strong>한빛</strong>이 기본 비용이 더 저렴합니다.</p>';
 const details = [
   ['업체', '금액', '포함 항목', '추가 비용', 'VAT', '지원', '유효 기간', '비고'],
   [
@@ -109,6 +113,19 @@ try {
     return route.abort();
   });
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  // 실제 콘텐츠 스크립트가 보내는 이벤트 순서만 관찰하고 답변 본문은 기록하지 않는다.
+  await worker.evaluate(() => {
+    self.answerEvents = [];
+    chrome.runtime.onConnect.addListener((port) => {
+      if (port.name !== 'lab') return;
+      const url = port.sender.url;
+      port.onMessage.addListener(({ type, id, markdown }) => {
+        if (['snapshot', 'delta', 'done'].includes(type)) {
+          self.answerEvents.push({ url, type, id, formatted: Boolean(markdown) });
+        }
+      });
+    });
+  });
   const panel = context.pages()[0];
   panel.on('dialog', async (dialog) => {
     requests.push(dialog.message());
@@ -145,6 +162,15 @@ try {
     await panel.getByRole('button', { name: '보내기', exact: true }).click();
     await answers.filter({ hasText: '| 업체 | 금액 |' }).nth(2).waitFor();
     assert(await panel.getByRole('button', { name: '전체 중단' }).isVisible());
+    if (format === 'HTML') {
+      for (const tab of tabs) {
+        await tab.locator('#answer').evaluate((node, table) => (node.innerHTML = table), htmlTable);
+      }
+      await answers
+        .getByRole('table')
+        .nth(tabs.length - 1)
+        .waitFor();
+    }
     for (const tab of tabs) {
       await tab.evaluate(
         ({ format, response }) => {
@@ -157,6 +183,15 @@ try {
       );
     }
     await panel.getByText('완료', { exact: true }).waitFor();
+    const events = await worker.evaluate(() => self.answerEvents.splice(0));
+    for (const tab of tabs) {
+      const turn = events.filter((event) => event.url === tab.url());
+      assert.equal(new Set(turn.map((event) => event.id)).size, 1);
+      assert.equal(turn.at(-1).type, 'done');
+      const updates = turn.slice(0, -1);
+      assert(updates.length >= (format === 'HTML' ? 3 : 2));
+      assert(updates.every((event) => event.type === 'snapshot' && event.formatted));
+    }
     const expected = previous + tabs.length;
     const history = await panel.evaluate(async () => {
       const saved = await chrome.storage.session.get('chat.history');
@@ -170,6 +205,8 @@ try {
           .map((rowCells) => rowCells.join(row.member === 'A' ? '\t' : ' | '))
           .join('\n');
         assert(row.text.includes(plainTable));
+        assert(row.text.includes('할인은 10%입니다.'));
+        assert(row.text.includes('*별도 문의*'));
         assert(row.text.endsWith('한빛이 기본 비용이 더 저렴합니다.'));
       }
     }
@@ -194,11 +231,13 @@ try {
       for (const answer of (await answers.all()).slice(previous)) {
         await checkTable(answer.getByRole('table'), expectedTable, width === 360);
         assert.equal(await answer.getByRole('heading').count(), 1);
-        assert.equal(
-          await answer.locator('strong').textContent(),
-          format === 'HTML' ? '한빛' : '강조',
-        );
-        if (format === 'GFM') {
+        if (format === 'HTML') {
+          assert.deepEqual(await answer.locator('strong').allTextContents(), ['10%', '한빛']);
+          assert((await answer.innerText()).includes('[참고]: https://example.org'));
+          assert((await answer.innerText()).includes('*별도 문의*'));
+          assert((await answer.innerText()).includes('할인은 10%입니다.'));
+        } else {
+          assert.equal(await answer.locator('strong').textContent(), '강조');
           assert.equal(await answer.getByRole('listitem').textContent(), '검토 필요');
           assert.equal((await answer.locator('pre code').textContent()).trim(), '**강조 아님**');
         }
