@@ -85,9 +85,12 @@ export function useRoom() {
     }
     requestRefresh();
     window.addEventListener('focus', requestRefresh);
+    // 같은 창에서 모종 탭으로 돌아올 때 focus 없이 표시 상태만 바뀔 수 있다.
+    document.addEventListener('visibilitychange', requestRefresh);
     return () => {
       disposed = true;
       window.removeEventListener('focus', requestRefresh);
+      document.removeEventListener('visibilitychange', requestRefresh);
     };
   }, [state.stalledTurnId]);
 
