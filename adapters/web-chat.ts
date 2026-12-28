@@ -11,6 +11,9 @@ import { normalize, readEditor, stopButton, visible } from './web/dom';
 import { waitForCancellation } from './web/cancellation';
 import { draftWarning, trackConversation } from './web/conversation';
 
+// 웹 답변은 원문과 서식을 항상 함께 갱신한다. delta는 로컬 테스트 탭에서만 사용한다.
+type WebTabReply = Exclude<TabReply, { type: 'delta' }>;
+
 function displayMarkdown(text: string, source: string) {
   if (!source || source.length > markdownLimit) return;
   if (source === text) return true;
@@ -43,7 +46,7 @@ type Job = {
 };
 
 export function observeWebChat(
-  emit: (event: TabReply) => void,
+  emit: (event: WebTabReply) => void,
   conversation = trackConversation(siteFor(location.hostname)),
 ) {
   const site = siteFor(location.hostname);

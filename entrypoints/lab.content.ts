@@ -1,7 +1,7 @@
 import { trackConversation } from '@/adapters/web/conversation';
 import { siteFor } from '@/adapters/web/sites';
 import { observeWebChat } from '@/adapters/web-chat';
-import { identify, request } from '@/shared/protocol';
+import { identify, request, type TabReply } from '@/shared/protocol';
 import { observeChat } from '@/adapters/local-chat';
 
 export default defineContentScript({
@@ -19,7 +19,6 @@ export default defineContentScript({
     function connect() {
       if (ctx.isInvalid || !browser.runtime.id) return;
       const port = browser.runtime.connect({ name: 'lab' });
-      const observe = location.protocol === 'https:' ? observeWebChat : observeChat;
       let closed = false;
       function close() {
         if (closed) return;
@@ -29,14 +28,15 @@ export default defineContentScript({
       }
       dispose = close;
       port.onDisconnect.addListener(close);
-      const chat = observe((event) => {
+      function emit(event: TabReply) {
         if (closed || ctx.isInvalid) return;
         try {
           port.postMessage(event);
         } catch {
           queueMicrotask(close);
         }
-      }, conversation);
+      }
+      const chat = conversation ? observeWebChat(emit, conversation) : observeChat(emit);
       port.onMessage.addListener((raw) => {
         if (closed || ctx.isInvalid) return;
         const parsed = request.safeParse(raw);
