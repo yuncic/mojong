@@ -58,7 +58,9 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     state.notice = history.busy ? interrupted : history.notice;
     for (const index of history.pending) {
       const row = state.rows[index];
-      if (row) row.text = row.text ? `${row.text}\n(${interrupted})` : interrupted;
+      if (!row) continue;
+      delete row.markdown;
+      row.text = row.text ? `${row.text}\n(${interrupted})` : interrupted;
     }
   }
 
@@ -146,6 +148,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     jobs.delete(member);
     clearTimeout(job.timer);
     clearInterval(job.attachmentCheck);
+    delete job.row.markdown;
     if (!job.turn.answer && job.row.text === '전송 확인 중이에요.') job.row.text = '';
     job.row.text = job.row.text ? `${job.row.text}\n(${message})` : message;
     state.notice = message;
@@ -318,10 +321,15 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
         row.text = text.slice(0, answerLimit);
         return stop(member, answerOverflow);
       }
-      if (text === turn.answer) return;
-      clearTimeout(job.timer);
-      job.timer = idleTimeout(member);
+      // 토론 발언에서는 다음 발언자 지시를 제거한 원문만 표시한다.
+      const markdown = !debate && event.type === 'snapshot' ? event.markdown : undefined;
+      if (text === turn.answer && markdown === row.markdown) return;
+      if (text !== turn.answer) {
+        clearTimeout(job.timer);
+        job.timer = idleTimeout(member);
+      }
       turn.answer = text;
+      row.markdown = markdown;
       row.text = debate ? splitSpeech(text).text : text;
       // 한 번 갱신할 때 모든 채팅 화면과 세션 저장소에 대화가 복사된다.
       if (text.length < 4_096) render();

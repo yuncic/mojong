@@ -3,6 +3,7 @@ import { members, type Room } from '@/shared/protocol';
 import { memberNames } from '@/shared/memberNames';
 import type { Character, Choices } from './garden/characters';
 import { Plant } from './garden/Plant';
+import { AnswerMarkdown } from './AnswerMarkdown';
 import styles from './ChatRoom.module.css';
 
 type LogProps = {
@@ -21,14 +22,20 @@ function characterFor(row: Room['rows'][number], choices: Choices) {
 }
 
 type MessageProps = Room['rows'][number] & { character?: Character };
-const Message = memo(({ name, text, handoff, character }: MessageProps) => {
+const Message = memo(({ name, text, markdown, handoff, character }: MessageProps) => {
   return (
     <article data-speaker={name[0]}>
       <b className={character ? styles.author : undefined}>
         {character && <Plant name={character} />}
         {name.replace(/^@/, '')}
       </b>
-      <p>{text}</p>
+      {character && markdown ? (
+        <div className={styles.bubble}>
+          <AnswerMarkdown source={markdown === true ? text : markdown} />
+        </div>
+      ) : (
+        <p className={styles.bubble}>{text}</p>
+      )}
       {handoff && <small>{handoff}</small>}
     </article>
   );
@@ -36,10 +43,9 @@ const Message = memo(({ name, text, handoff, character }: MessageProps) => {
 
 export function MessageLog({ rows, choices, busy, pinnedRef, children }: LogProps) {
   const log = useRef<HTMLDivElement>(null);
-  const lastRow = rows.at(-1);
   useEffect(() => {
     if (pinnedRef.current) log.current?.scrollTo(0, log.current.scrollHeight);
-  }, [lastRow?.text, lastRow?.handoff, rows.length, pinnedRef]);
+  }, [rows, pinnedRef]);
 
   return (
     <div

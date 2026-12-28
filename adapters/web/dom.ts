@@ -9,7 +9,7 @@ export type Site = {
   hasCompleted: (response: HTMLElement) => boolean;
   hiddenCompletionDelay?: (response: HTMLElement, hasStop: boolean) => number | undefined;
   // A parser returning undefined needs more DOM updates before we can publish the response.
-  readResponse?: (response: HTMLElement) => string | undefined;
+  readResponse: (response: HTMLElement) => { text: string; markdown: string } | undefined;
   acceptsPartialQuestion?: boolean;
 
   settleDelay?: number;
