@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { ChatComposer } from '@/features/chat/ChatComposer';
 import { createRoster } from '@/features/chat/roster';
@@ -31,11 +31,16 @@ function Editor({
   online = true,
 }: {
   state: Room;
-  send: (command: RoomCommand) => boolean;
+  send: (command: RoomCommand) => boolean | Promise<boolean>;
   online?: boolean;
 }) {
   const roster = createRoster(state);
-  const composer = useComposer(state, roster, send, () => undefined);
+  const composer = useComposer(
+    state,
+    roster,
+    async (command) => send(command),
+    () => undefined,
+  );
   return (
     <ChatComposer
       room={state}
@@ -97,6 +102,7 @@ test('제안으로 시작한 토론에 끼어들어도 기존 초안과 파일�
   fireEvent.change(screen.getByRole('combobox'), { target: { value: '배송비도 비교해 줘' } });
   fireEvent.click(screen.getByRole('button', { name: '보내기' }));
   expect(send).toHaveBeenNthCalledWith(2, { type: 'join', id, message: '배송비도 비교해 줘' });
+  await waitFor(() => expect(screen.getByRole('combobox')).toHaveProperty('value', ''));
 
   const comment = screen.getByRole('combobox');
   comment.focus();
@@ -107,7 +113,7 @@ test('제안으로 시작한 토론에 끼어들어도 기존 초안과 파일�
   fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
   expect(send).toHaveBeenCalledTimes(2);
   expect(screen.getByDisplayValue(draft)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '보내기' })));
   expect(send).toHaveBeenNthCalledWith(
     3,
     expect.objectContaining({
@@ -118,7 +124,7 @@ test('제안으로 시작한 토론에 끼어들어도 기존 초안과 파일�
   );
 });
 
-test('첫 질문도 연결된 AI에게 바로 토론시키며 일반 보내기는 그대로 질문한다', () => {
+test('첫 질문도 연결된 AI에게 바로 토론시키며 일반 보내기는 그대로 질문한다', async () => {
   const send = vi.fn(() => true);
   render(<Editor state={room} send={send} />);
   const input = screen.getByRole('combobox');
@@ -132,13 +138,13 @@ test('첫 질문도 연결된 AI에게 바로 토론시키며 일반 보내기�
   expect(send.mock.calls).toEqual([
     [{ type: 'debate', speakers: ['A', 'B'], topic: '공동 구매의 장단점' }],
   ]);
-  expect(input).toHaveProperty('value', '');
+  await waitFor(() => expect(input).toHaveProperty('value', ''));
   fireEvent.change(input, { target: { value: '공동 구매의 장단점' } });
-  fireEvent.keyDown(input, { key: 'Enter' });
+  await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
   expect(send).toHaveBeenNthCalledWith(2, expect.objectContaining({ type: 'ask' }));
 });
 
-test('토론시키기는 명시한 두 AI에만 새 주제를 보내고 전송 실패 시에는 초안을 남긴다', () => {
+test('토론시키기는 명시한 두 AI에만 새 주제를 보내고 전송 실패 시에는 초안을 남긴다', async () => {
   const send = vi.fn(() => false);
   const state = {
     ...room,
@@ -149,7 +155,7 @@ test('토론시키기는 명시한 두 AI에만 새 주제를 보내고 전송 �
   const draft = '@Claude @Gemini 배송비를 줄이는 방법';
   const input = screen.getByRole('combobox');
   fireEvent.change(input, { target: { value: draft } });
-  fireEvent.click(screen.getByRole('button', { name: '토론시키기' }));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '토론시키기' })));
   expect(send.mock.calls).toEqual([
     [{ type: 'debate', speakers: ['C', 'B'], topic: '배송비를 줄이는 방법' }],
   ]);

@@ -1,6 +1,6 @@
 import { messageLimit, followLimit } from '@/shared/textLimits';
 import { isImage, type Attachment } from '@/shared/attachment';
-import type { Room, RoomCommand } from '@/shared/protocol';
+import type { Room, SubmissionCommand } from '@/shared/protocol';
 import { nextPendingLength, wantsDebate } from './debate';
 import { readDraft, routeDraft } from './mentions';
 import type { Roster } from './roster';
@@ -26,7 +26,7 @@ function joinDiscussion(room: Room, discussion: NonNullable<Room['discussion']>,
     message.trim().length > 0 &&
     message.length <= messageLimit &&
     pending !== undefined;
-  const command: RoomCommand | undefined = allowed
+  const command: SubmissionCommand | undefined = allowed
     ? { type: 'join', id: discussion.id, message: message.trim() }
     : undefined;
   return { mode: 'join', hint: hint(), command } as const;
@@ -53,7 +53,7 @@ function planDebate(
     if (!draft.prompt) return '토론할 주제를 입력해 주세요.';
   }
   const reason = unavailableReason();
-  const command: RoomCommand | undefined = reason
+  const command: SubmissionCommand | undefined = reason
     ? undefined
     : { type: 'debate', topic: draft.prompt, speakers };
   return { command, hint: reason ?? `${names}에게 주제와 토론 발언을 공유해요. 각 2회 발언` };
@@ -100,7 +100,7 @@ export function planSubmission(
   const invalidTarget = invalid || selected.some((member) => !connected.includes(member));
   const broadcast =
     Boolean(image || message.trim()) && !invalid && selected.length === 0 && connected.length > 0;
-  let command: RoomCommand | undefined;
+  let command: SubmissionCommand | undefined;
   if (
     message.length <= messageLimit &&
     (!alternating || options.instruction.length <= followLimit) &&

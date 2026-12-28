@@ -21,6 +21,11 @@ export function useAttachment(disabled = false) {
     setError('');
   }
 
+  function clearSubmitted() {
+    // 접수를 기다리는 동안 새로 고른 파일이나 읽기 중인 파일은 유지한다.
+    if (image) setImage((selected) => (selected === image ? undefined : selected));
+  }
+
   function paste(event: ClipboardEvent<HTMLFormElement>) {
     const files = Array.from(event.clipboardData.files);
     if (!files.length) return;
@@ -101,5 +106,5 @@ export function useAttachment(disabled = false) {
     };
   }, [disabled]);
 
-  return { image, error, loading, clear, paste, attach, setError, dragging };
+  return { image, error, loading, clear, clearSubmitted, paste, attach, setError, dragging };
 }

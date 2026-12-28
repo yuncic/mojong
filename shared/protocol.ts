@@ -36,7 +36,7 @@ export function parseMessage(message: string) {
   if (new Set(targets).size !== targets.length) return;
   return { targets, prompt: match[2]! };
 }
-export const command = z.discriminatedUnion('type', [
+const controls = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ping') }),
   z.object({ type: z.literal('revealStalledTab'), id, roomId: z.number().int().nonnegative() }),
   z.object({ type: z.literal('openTab'), member: z.enum(webMembers) }),
@@ -44,13 +44,15 @@ export const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('resume'), id }),
   z.object({ type: z.literal('discussAnswers'), id }),
   z.object({ type: z.literal('dismissSuggestion'), id }),
+  z.object({ type: z.literal('stop'), member: z.enum(members).optional() }),
+]);
+const submission = z.discriminatedUnion('type', [
   z.object({ type: z.literal('join'), id, message: z.string().trim().min(1).max(messageLimit) }),
   z.object({
     type: z.literal('debate'),
     topic: z.string().trim().min(1).max(messageLimit),
     speakers,
   }),
-  z.object({ type: z.literal('stop'), member: z.enum(members).optional() }),
   z.object({
     type: z.literal('ask'),
     image: attachmentSchema.optional(),
@@ -63,7 +65,22 @@ export const command = z.discriminatedUnion('type', [
     share: id.optional(),
   }),
 ]);
+export const command = z.discriminatedUnion('type', [...controls.options, ...submission.options]);
 export type RoomCommand = z.infer<typeof command>;
+export type ControlCommand = z.infer<typeof controls>;
+export type SubmissionCommand = z.infer<typeof submission>;
+
+// 접수 결과는 요청한 화면에만 보낸다. 대화방 상태에는 요청 ID나 첨부를 보관하지 않는다.
+export const panelMessage = z.discriminatedUnion('type', [
+  ...controls.options,
+  z.object({ type: z.literal('submit'), requestId: id, command: submission }),
+]);
+export const submissionReceipt = z.object({
+  type: z.literal('receipt'),
+  requestId: id,
+  accepted: z.boolean(),
+});
+export type SubmissionReceipt = z.infer<typeof submissionReceipt>;
 export const request = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('start'),

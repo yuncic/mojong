@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Browser } from 'wxt/browser';
-import { room, type RoomCommand, type Room } from '@/shared/protocol';
+import {
+  room,
+  submissionReceipt,
+  type ControlCommand,
+  type Room,
+  type SubmissionCommand,
+} from '@/shared/protocol';
+
+type PendingSubmission = {
+  requestId: string;
+  finish: (accepted: boolean) => void;
+};
 
 export function useRoom() {
   const [state, setState] = useState<Room>({
@@ -12,6 +23,7 @@ export function useRoom() {
   });
   const [phase, setPhase] = useState<'connecting' | 'online' | 'offline'>('connecting');
   const port = useRef<Browser.runtime.Port | null>(null);
+  const pending = useRef<PendingSubmission | null>(null);
   useEffect(() => {
     let closed = false;
     let attempts = 0;
@@ -23,6 +35,7 @@ export function useRoom() {
       clearInterval(heartbeat);
       const old = port.current;
       port.current = null;
+      pending.current?.finish(false);
       old?.disconnect();
       setState((prev) => ({ ...prev, active: [], busy: false, peers: {}, notice: '' }));
       if (++attempts >= 4) {
@@ -39,6 +52,13 @@ export function useRoom() {
         timer = setTimeout(reconnect, 4000);
         connection.onMessage.addListener((raw) => {
           if (port.current !== connection) return;
+          if (pending.current && raw?.type === 'receipt') {
+            const receipt = submissionReceipt.safeParse(raw);
+            if (receipt.success && receipt.data.requestId === pending.current.requestId) {
+              pending.current.finish(receipt.data.accepted);
+            }
+            return;
+          }
           const result = room.safeParse(raw);
           if (!result.success) return;
           clearTimeout(timer);
@@ -66,8 +86,10 @@ export function useRoom() {
       closed = true;
       clearTimeout(timer);
       clearInterval(heartbeat);
-      port.current?.disconnect();
+      const old = port.current;
       port.current = null;
+      pending.current?.finish(false);
+      old?.disconnect();
     };
   }, []);
   useEffect(() => {
@@ -94,11 +116,35 @@ export function useRoom() {
     };
   }, [state.stalledTurnId]);
 
-  function send(command: RoomCommand) {
-    if (!port.current || phase !== 'online') return false;
-    port.current.postMessage(command);
-    return true;
+  function send(command: ControlCommand) {
+    if (phase === 'online') port.current?.postMessage(command);
   }
 
-  return { state, phase, send };
+  function submit(command: SubmissionCommand): Promise<boolean> {
+    const connection = port.current;
+    if (!connection || phase !== 'online' || pending.current) return Promise.resolve(false);
+    const requestId = crypto.randomUUID();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        finish(false);
+        setState((prev) => ({
+          ...prev,
+          notice: '접수 여부를 확인하지 못했어요. 다시 보내기 전에 대화 기록을 확인해 주세요.',
+        }));
+      }, 5000);
+      function finish(accepted: boolean) {
+        clearTimeout(timer);
+        pending.current = null;
+        resolve(accepted);
+      }
+      pending.current = { requestId, finish };
+      try {
+        connection.postMessage({ type: 'submit', requestId, command });
+      } catch {
+        finish(false);
+      }
+    });
+  }
+
+  return { state, phase, send, submit };
 }

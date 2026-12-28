@@ -1,7 +1,7 @@
 import { MdAttachFile, MdClose, MdOutlineForum } from 'react-icons/md';
 import { messageLimit, followLimit } from '@/shared/textLimits';
 import type { Composer } from './useComposer';
-import type { Member, Room, RoomCommand } from '@/shared/protocol';
+import type { ControlCommand, Member, Room } from '@/shared/protocol';
 import type { Roster } from './roster';
 
 import { AttachmentPreview } from './AttachmentPreview';
@@ -14,7 +14,7 @@ type ComposerProps = {
   online: boolean;
   roster: Roster;
   composer: Composer;
-  send: (command: RoomCommand) => void;
+  send: (command: ControlCommand) => void;
   showShortcuts: boolean;
 };
 
