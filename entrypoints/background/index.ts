@@ -3,7 +3,14 @@ import { createHistoryWriter, readHistory } from '@/features/chat/background/his
 import type { Browser } from 'wxt/browser';
 import { createSession, type ChatTab } from '@/features/chat/background/session';
 import { createTabLauncher } from '@/features/chat/openTab';
-import { command, identify, reply, type Member, type Room } from '@/shared/protocol';
+import {
+  identify,
+  panelMessage,
+  reply,
+  type Member,
+  type Room,
+  type SubmissionReceipt,
+} from '@/shared/protocol';
 import { webMembers } from '@/shared/webSites';
 
 type Port = Browser.runtime.Port;
@@ -67,13 +74,26 @@ export default defineBackground(() => {
     port.onDisconnect.addListener(async () => {
       await ready;
       panels.delete(port);
-      if (panels.size === 0) session.stopAll('모든 채팅 화면을 닫아 중단했어요.');
+      if (panels.size === 0) session.closeRoom();
     });
     port.onMessage.addListener(async (raw) => {
       await ready;
-      const parsed = command.safeParse(raw);
+      const parsed = panelMessage.safeParse(raw);
       if (!parsed.success) return;
       const event = parsed.data;
+      if (event.type === 'submit') {
+        const accepted = session.dispatch(event.command);
+        try {
+          port.postMessage({
+            type: 'receipt',
+            requestId: event.requestId,
+            accepted,
+          } satisfies SubmissionReceipt);
+        } catch {
+          panels.delete(port);
+        }
+        return;
+      }
       if (event.type === 'ping') {
         port.postMessage(latest);
         return;

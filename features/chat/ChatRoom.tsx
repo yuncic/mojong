@@ -11,14 +11,14 @@ import { resolveChoices } from './garden/characters';
 import styles from './ChatRoom.module.css';
 
 export default function ChatRoom({ fullPage = false }: { fullPage?: boolean }) {
-  const { state, phase, send } = useRoom();
+  const { state, phase, send, submit } = useRoom();
   const online = phase === 'online';
   const openTab = (member: Member) => send({ type: 'openTab', member });
   const roster = createRoster(state);
   const picks = useCharacters();
   const choices = resolveChoices(picks);
   const pinnedRef = useRef(true);
-  const composer = useComposer(state, roster, send, () => {
+  const composer = useComposer(state, roster, submit, () => {
     pinnedRef.current = true;
   });
 

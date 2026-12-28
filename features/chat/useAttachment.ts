@@ -6,7 +6,7 @@ import {
   type Attachment,
 } from '@/shared/attachment';
 
-export function useAttachment() {
+export function useAttachment(disabled = false) {
   const [image, setImage] = useState<Attachment>();
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState('');
@@ -21,6 +21,11 @@ export function useAttachment() {
     setError('');
   }
 
+  function clearSubmitted() {
+    // 접수를 기다리는 동안 새로 고른 파일이나 읽기 중인 파일은 유지한다.
+    if (image) setImage((selected) => (selected === image ? undefined : selected));
+  }
+
   function paste(event: ClipboardEvent<HTMLFormElement>) {
     const files = Array.from(event.clipboardData.files);
     if (!files.length) return;
@@ -29,6 +34,7 @@ export function useAttachment() {
   }
 
   function attach(files: File[]) {
+    if (disabled) return;
     if (files.length !== 1 || image || current.current) {
       setError('파일은 한 번에 하나만 첨부할 수 있어요.');
       return;
@@ -75,8 +81,8 @@ export function useAttachment() {
     function show(event: DragEvent) {
       if (!event.dataTransfer?.types.includes('Files')) return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = 'copy';
-      setDragging(true);
+      event.dataTransfer.dropEffect = disabled ? 'none' : 'copy';
+      setDragging(!disabled);
     }
     function leave(event: DragEvent) {
       if (!event.relatedTarget) setDragging(false);
@@ -98,7 +104,7 @@ export function useAttachment() {
       window.removeEventListener('dragleave', leave);
       window.removeEventListener('drop', drop, true);
     };
-  }, []);
+  }, [disabled]);
 
-  return { image, error, loading, clear, paste, attach, setError, dragging };
+  return { image, error, loading, clear, clearSubmitted, paste, attach, setError, dragging };
 }

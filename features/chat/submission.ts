@@ -1,6 +1,6 @@
 import { messageLimit, followLimit } from '@/shared/textLimits';
 import { isImage, type Attachment } from '@/shared/attachment';
-import type { Room, RoomCommand } from '@/shared/protocol';
+import type { Room, SubmissionCommand } from '@/shared/protocol';
 import { nextPendingLength, wantsDebate } from './debate';
 import { readDraft, routeDraft } from './mentions';
 import type { Roster } from './roster';
@@ -26,10 +26,37 @@ function joinDiscussion(room: Room, discussion: NonNullable<Room['discussion']>,
     message.trim().length > 0 &&
     message.length <= messageLimit &&
     pending !== undefined;
-  const command: RoomCommand | undefined = allowed
+  const command: SubmissionCommand | undefined = allowed
     ? { type: 'join', id: discussion.id, message: message.trim() }
     : undefined;
   return { mode: 'join', hint: hint(), command } as const;
+}
+
+function planDebate(
+  room: Room,
+  roster: Roster,
+  draft: ReturnType<typeof readDraft>,
+  length: number,
+  hasAttachment: boolean,
+  sharesReply: boolean,
+) {
+  const speakers = draft.selected.length ? draft.selected : roster.connected;
+  const names = speakers.map((member) => roster.names[member]).join(', ');
+  function unavailableReason() {
+    if (hasAttachment) return '파일을 빼면 입력한 주제로 토론할 수 있어요.';
+    if (sharesReply) return '마지막 답변 공유를 해제하면 새 주제로 토론할 수 있어요.';
+    if (draft.invalid) return '멘션한 AI 이름을 확인해 주세요.';
+    if (speakers.length < 2) return '토론하려면 AI가 두 명 이상 필요해요.';
+    if (room.busy || !speakers.every((member) => roster.ready.includes(member)))
+      return '참여할 AI가 모두 준비되면 토론할 수 있어요.';
+    if (length > messageLimit) return '토론 주제를 입력 한도에 맞게 줄여 주세요.';
+    if (!draft.prompt) return '토론할 주제를 입력해 주세요.';
+  }
+  const reason = unavailableReason();
+  const command: SubmissionCommand | undefined = reason
+    ? undefined
+    : { type: 'debate', topic: draft.prompt, speakers };
+  return { command, hint: reason ?? `${names}에게 주제와 토론 발언을 공유해요. 각 2회 발언` };
 }
 
 export function planSubmission(
@@ -54,21 +81,17 @@ export function planSubmission(
   );
   const { prompt, selected, invalid } = draft;
   const singleTarget = selected.length === 1;
-  const groupRequest = !singleTarget || /^너[네희]끼리/.test(prompt);
-  if (!image && !invalid && groupRequest && wantsDebate(prompt)) {
-    const speakers = selected.length > 1 ? selected : connected;
-    const canStart =
-      message.length <= messageLimit &&
-      route &&
-      !room.busy &&
-      speakers.length >= 2 &&
-      speakers.every((member) => ready.includes(member));
-    const command: RoomCommand | undefined = canStart
-      ? { type: 'debate', topic: prompt, speakers }
-      : undefined;
-    const labels = speakers.map((member) => room.peers[member]?.model ?? names[member]);
-    return { mode: 'debate', draft, labels, command } as const;
-  }
+  const keyword = !image && !invalid && !singleTarget && wantsDebate(prompt);
+  const sharesReply = Boolean(options.share && options.share === room.latest?.id);
+  const debate = planDebate(
+    room,
+    roster,
+    draft,
+    message.length,
+    Boolean(image),
+    !keyword && sharesReply,
+  );
+  if (keyword) return { mode: 'debate', draft, ...debate } as const;
 
   // 번갈아 답하기는 기존 A/B 두 탭 사이에서만 지원한다.
   const canAlternate = singleTarget && (selected[0] === 'A' || selected[0] === 'B');
@@ -77,7 +100,7 @@ export function planSubmission(
   const invalidTarget = invalid || selected.some((member) => !connected.includes(member));
   const broadcast =
     Boolean(image || message.trim()) && !invalid && selected.length === 0 && connected.length > 0;
-  let command: RoomCommand | undefined;
+  let command: SubmissionCommand | undefined;
   if (
     message.length <= messageLimit &&
     (!alternating || options.instruction.length <= followLimit) &&
@@ -97,6 +120,7 @@ export function planSubmission(
   }
   return {
     mode: 'ask',
+    debate,
     draft,
     command,
     invalidTarget,
