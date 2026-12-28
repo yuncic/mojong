@@ -133,7 +133,7 @@ test('Claude는 단순 지연으로 전환하지 않고 생성 종료 후에도 
   session.stopAll('종료');
 });
 
-test('Gemini는 명시적으로 첨부 지연을 알린 현재 턴만 한 번 전환할 수 있다', () => {
+test('Gemini는 지연된 현재 턴이 전환을 허용할 때만 한 번 표시한다', () => {
   const { session, second, latest } = setup();
   session.stopAll('종료');
   Object.assign(second.tab, { id: 24, waitsForStop: true });
@@ -145,6 +145,10 @@ test('Gemini는 명시적으로 첨부 지연을 알린 현재 턴만 한 번 �
   expect(latest()?.stalledTurnId).toBeUndefined();
   session.receive(second.tab, { ...delay, canReveal: true });
   expect(session.refreshTarget(request.id)).toBe(24);
+  session.receive(second.tab, { ...delay, canReveal: false });
+  expect(session.claimRefresh(request.id, 24)).toBeUndefined();
+  expect(latest()?.stalledTurnId).toBeUndefined();
+  session.receive(second.tab, { ...delay, canReveal: true });
   const attempt = session.claimRefresh(request.id, 24);
   expect(attempt).toBeDefined();
   attempt?.confirm();
