@@ -38,7 +38,9 @@ type Job = {
   text: string;
   markdown?: string | true;
 
-  imageSentFrom?: string;
+  sentFromPath?: string;
+  firstDestination?: string;
+  delayedCanReveal?: boolean;
   stopRecheck?: () => void;
   sawStop?: boolean;
   awaitingPaint?: boolean;
@@ -147,7 +149,19 @@ export function observeWebChat(
       return;
     }
     if (job.phase === 'attaching' || job.phase === 'filling') return;
+    inspectSubmission(job, editor);
+    // 탭이 지연된 뒤에야 주소가 바뀌거나 입력창이 비워지기도 한다.
+    if (active === job && job.sentFromPath && job.delayedCanReveal !== undefined) {
+      reportTabDelay(job, true);
+    }
+  }
+
+  function inspectSubmission(job: Job, editor?: HTMLElement) {
     if (job.phase === 'clicked' || job.phase === 'posted') {
+      // 새 채팅에서 대화 주소로 이동한 뒤 다른 대화를 열면 그 탭을 자동으로 표시하지 않는다.
+      if (job.sentFromPath && location.pathname !== job.sentFromPath) {
+        job.firstDestination ??= location.pathname;
+      }
       const generating = Boolean(stopButton());
       if (generating) job.sawStop = true;
       // Claude can finish its first turn without mounting either message.
@@ -168,7 +182,7 @@ export function observeWebChat(
       return;
     }
     if (job.phase !== 'posted') {
-      job.hint?.restart();
+      if (!job.awaitingPaint) job.hint?.restart();
       emit({ type: 'progress', id: job.id, stage: 'posted' });
     }
     job.phase = 'posted';
@@ -269,8 +283,8 @@ export function observeWebChat(
     }
     const send = sendButton(editor);
     if (!send) return;
-    if (model === 'claude' && job.attachment) {
-      job.imageSentFrom = location.pathname;
+    if (model === 'claude' || (model === 'gemini' && !job.attachment)) {
+      job.sentFromPath = location.pathname;
       job.hint?.restart();
     }
     clearTimeout(job.attachment?.timer);
@@ -283,18 +297,43 @@ export function observeWebChat(
     send.click();
   }
 
-  // Claude may open the chat without rendering the question or even the stop button.
-  function needsClaudeRefresh(job: Job) {
-    if (model !== 'claude' || stopButton()) return false;
-    if (job.awaitingPaint) return !job.text;
-    if (!job.imageSentFrom || job.text) return false;
-    const openedChat =
-      job.phase === 'clicked' &&
-      job.imageSentFrom === '/new' &&
-      /^\/chat\/[^/]+$/.test(location.pathname);
-    if (!openedChat && job.phase !== 'posted') return false;
+  // 전환은 화면 갱신만 돕는다. 전송 확인에는 원래 질문과 그 뒤의 답변을 사용한다.
+  function needsClaudeRefresh(job: Job, sentFrom: string) {
+    const inChat = /^\/chat\/[^/]+$/.test(location.pathname);
+    const openedChat = sentFrom === '/new' && inChat;
+    if (!openedChat && sentFrom !== location.pathname) return false;
+    if (!job.awaitingPaint && job.phase !== 'posted' && !openedChat) {
+      if (!inChat || !conversation.canSubmit()) return false;
+    }
     const editor = visible(site.editor);
-    return Boolean(editor && !normalize(readEditor(site, editor)) && !hasAttachment(site, editor));
+    if (!editor) return Boolean(job.awaitingPaint);
+    return !normalize(readEditor(site, editor)) && !hasAttachment(site, editor);
+  }
+
+  function needsGeminiRefresh(job: Job, sentFrom: string) {
+    if (job.phase !== 'clicked') return false;
+    const openedChat = sentFrom === '/app' && /^\/app\/[^/]+$/.test(location.pathname);
+    if (!openedChat && (sentFrom !== location.pathname || !conversation.canSubmit())) return false;
+    const editor = visible(site.editor);
+    if (!editor || hasAttachment(site, editor)) return false;
+    // Gemini는 전송을 눌러도 비활성 탭에 원문이 남을 수 있다. 다른 초안은 건드리지 않는다.
+    const draft = normalize(readEditor(site, editor));
+    return !draft || draft === normalize(job.prompt);
+  }
+
+  function needsTabRefresh(job: Job) {
+    if (model === 'gemini' && job.attachment?.revealRequested) return true;
+    if (!job.sentFromPath || job.text || stopButton()) return false;
+    if (job.firstDestination && job.firstDestination !== location.pathname) return false;
+    if (model === 'gemini') return needsGeminiRefresh(job, job.sentFromPath);
+    return model === 'claude' && needsClaudeRefresh(job, job.sentFromPath);
+  }
+
+  function reportTabDelay(job: Job, delayed: boolean) {
+    const canReveal = delayed && needsTabRefresh(job);
+    if (delayed && job.delayedCanReveal === canReveal) return;
+    job.delayedCanReveal = delayed ? canReveal : undefined;
+    emit({ type: 'tabDelay', id: job.id, delayed, canReveal });
   }
 
   function updateResponse(job: Job, response: HTMLElement) {
@@ -416,11 +455,7 @@ export function observeWebChat(
       };
       active.hint = watchHiddenTurn(document, (delayed) => {
         if (active?.id !== event.id) return;
-        const canReveal =
-          delayed &&
-          (needsClaudeRefresh(active) ||
-            (model === 'gemini' && Boolean(active.attachment?.revealRequested)));
-        emit({ type: 'tabDelay', id: event.id, delayed, canReveal });
+        reportTabDelay(active, delayed);
       });
       if (event.image) attach(active, editor, event.image);
       else startFilling(active, editor);
