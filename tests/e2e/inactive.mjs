@@ -117,19 +117,28 @@ try {
   await panel.getByText('완료', { exact: true }).waitFor();
   assert.equal(await panel.getByText(/mojong-123/).count(), 0);
   assert.equal(await panel.getByText('43', { exact: true }).count(), 0);
-  const claudeText = await panel
-    .getByText(/^Claude 응답/)
-    .last()
-    .textContent();
+  // 토론과 전달에 쓰는 원문과 사용자가 보는 서식을 각각 확인한다.
+  const rows = await panel.evaluate(async () => {
+    const saved = await chrome.storage.session.get('chat.history');
+    return saved['chat.history'].rows;
+  });
+  const claudeText = rows.find((row) => row.member === 'C').text;
   assert(claudeText.includes('- 사과\n- 배'));
   assert(claudeText.endsWith('const answer = 43;'));
   assert(!claudeText.includes('복사'));
-  const answer = await panel.getByText(/^시작/).last().textContent();
+  const answer = rows.find((row) => row.member === 'B').text;
   assert.match(answer, /수 \| 제곱\n7 \| 49/);
   assert(answer.includes('if (ok) {\n  run();\n}'));
   assert(answer.includes('2. 둘\n  - 하위\n3. 셋'));
   assert(answer.endsWith('끝'));
   assert.doesNotMatch(answer, /복사|실행|장식/);
+  const claudeAnswer = panel.locator('article').filter({ hasText: 'Claude 응답' });
+  assert.deepEqual(await claudeAnswer.getByRole('listitem').allTextContents(), ['사과', '배']);
+  const geminiAnswer = panel.locator('article').filter({ hasText: '시작' });
+  assert.deepEqual(await geminiAnswer.getByRole('columnheader').allTextContents(), ['수', '제곱']);
+  assert.deepEqual(await geminiAnswer.getByRole('cell').allTextContents(), ['7', '49']);
+  assert.equal(await geminiAnswer.locator('ol').getAttribute('start'), '2');
+  assert.equal(await geminiAnswer.locator('ol ul li').textContent(), '하위');
   assert(await panel.evaluate(async () => (await chrome.tabs.getCurrent()).active));
   // A second text-only turn can include a hidden Python calculation before its answer.
   await gemini.evaluate(() => {

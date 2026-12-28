@@ -332,10 +332,10 @@ try {
       const partial = history.filter(
         (s) =>
           s.includes('43') &&
-          s.includes('@ChatGPT') &&
+          s.includes('ChatGPT') &&
           !s.includes(first) &&
-          !s.includes('@Gemini') &&
-          s.split('@ChatGPT').at(-1).trim().startsWith('43'),
+          !s.includes('Gemini') &&
+          s.split('ChatGPT').at(-1).trim().startsWith('43'),
       );
       console.log('Partial renders', new Set(partial).size, partial[0]?.slice(-80));
       assert(partial.length > 0);
@@ -357,7 +357,8 @@ try {
       assert.equal(await log.locator('article').count(), 3);
       const events = await main.evaluate(() => window.lab.snapshots);
       assert(events.at(-1).includes(second));
-      assert(events.at(-1).includes(display('@B')));
+      // 멘션은 질문에만 붙고 답변에는 캐릭터와 이름이 표시된다.
+      assert.equal(await log.locator('article > b').last().textContent(), display('@B').slice(1));
       const partials = events.filter(
         (s) => s.includes(models ? 'The capital' : '테스트 ') && !s.includes(first),
       );
