@@ -5,6 +5,7 @@ import { attachmentSchema } from './attachment';
 import { z } from 'zod';
 
 export const composerPending = '답변 완료, 입력창 준비 중';
+export const newChatRequired = '새 채팅 필요';
 export const members = webMembers;
 export type Member = (typeof members)[number];
 export const sites = {
@@ -20,6 +21,11 @@ export function identify(url?: string) {
   );
 }
 const id = z.string().uuid();
+const speakers = z
+  .array(z.enum(members))
+  .min(2)
+  .max(members.length)
+  .refine((group) => new Set(group).size === group.length);
 const text = z.string().min(1).max(answerLimit);
 // true는 원문 자체가 Markdown인 경우다. 같은 긴 문자열을 두 번 전송하거나 보관하지 않는다.
 const markdown = z.union([z.literal(true), z.string().min(1).max(markdownLimit)]).optional();
@@ -36,15 +42,13 @@ export const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('openTab'), member: z.enum(webMembers) }),
   z.object({ type: z.literal('pause'), id }),
   z.object({ type: z.literal('resume'), id }),
+  z.object({ type: z.literal('discussAnswers'), id }),
+  z.object({ type: z.literal('dismissSuggestion'), id }),
   z.object({ type: z.literal('join'), id, message: z.string().trim().min(1).max(messageLimit) }),
   z.object({
     type: z.literal('debate'),
     topic: z.string().trim().min(1).max(messageLimit),
-    speakers: z
-      .array(z.enum(members))
-      .min(2)
-      .max(members.length)
-      .refine((ms) => new Set(ms).size === ms.length),
+    speakers,
   }),
   z.object({ type: z.literal('stop'), member: z.enum(members).optional() }),
   z.object({
@@ -118,6 +122,14 @@ export const room = z.object({
     }),
   ),
   progress: z.string().optional(),
+  suggestion: z
+    .object({
+      id,
+      speakers,
+      sharing: z.enum(['full', 'conditional', 'excerpt']),
+      hasAttachment: z.boolean(),
+    })
+    .optional(),
   discussion: z
     .object({
       id,

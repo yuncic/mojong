@@ -67,7 +67,7 @@ export default defineBackground(() => {
     port.onDisconnect.addListener(async () => {
       await ready;
       panels.delete(port);
-      if (panels.size === 0) session.stopAll('모든 채팅 화면을 닫아 중단했어요.');
+      if (panels.size === 0) session.closeRoom();
     });
     port.onMessage.addListener(async (raw) => {
       await ready;

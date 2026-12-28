@@ -1,3 +1,4 @@
+import { newChatRequired } from '@/shared/protocol';
 import { normalize, readEditor, visible, type Site } from './dom';
 
 export const draftWarning = '작성 중인 메시지 있음';
@@ -64,7 +65,7 @@ export function trackConversation(site: Site) {
       (!previous && !interruption && visible(site.question)) ||
       (interruption && !interruptedQuestion()?.isConnected)
     )
-      return '새 채팅 필요';
+      return newChatRequired;
     if (!editor) return visible('a[href*="/login"]') ? '로그인 필요' : '입력창 대기';
 
     if (normalize(readEditor(site, editor))) return draftWarning;

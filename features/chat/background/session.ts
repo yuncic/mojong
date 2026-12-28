@@ -6,6 +6,7 @@ import { memberNames } from '@/shared/memberNames';
 import {
   nextPendingLength,
   debatePrompt,
+  previewSharing,
   finishSpeech,
   splitSpeech,
   type Debate,
@@ -15,6 +16,7 @@ import {
   type TabRequest,
   labels,
   members,
+  newChatRequired,
   parseMessage,
   type Member,
   type Room,
@@ -32,6 +34,7 @@ export type ChatTab = {
 type ChatCommand = Exclude<RoomCommand, { type: 'ping' | 'openTab' | 'revealStalledTab' }>;
 type Peer = NonNullable<Room['peers'][string]>;
 type Job = {
+  questionId?: string;
   stage?: 'clicked' | 'posted';
   turn: Turn;
   delayed?: boolean;
@@ -43,13 +46,24 @@ type Job = {
   attachmentCheck?: ReturnType<typeof setInterval>;
 };
 
+type AnswerGroup = {
+  id: string;
+  topic: string;
+  hasAttachment: boolean;
+  targets: Member[];
+  completed: Map<Member, { text: string; connection: ChatTab }>;
+};
+
 export function createSession(publish: (room: Room) => void, save?: (history: History) => void) {
   const tabs = new Map<ChatTab, { member: Member; peer?: Peer }>();
   const jobs = new Map<Member, Job>();
   const state: Room = { peers: {}, rows: [], busy: false, active: [], notice: '' };
+  // 같은 내용의 질문도 전송할 때마다 구분한다. 복구한 대화 기록으로는 제안을 만들지 않는다.
+  let group: AnswerGroup | undefined;
   let debate: (Debate & { connections: Map<Member, ChatTab>; waiting?: Member }) | undefined;
   let lastAnswer = '';
   function restore(history: History) {
+    clearSuggestion();
     state.rows = history.rows;
     state.latest = history.latest;
     lastAnswer = history.lastAnswer;
@@ -77,6 +91,41 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       [...tabs].find(([, tab]) => tab.member === member && tab.peer?.ready)?.[0] ??
       [...tabs].find(([, tab]) => tab.member === member)?.[0]
     );
+  }
+
+  function clearSuggestion() {
+    group = undefined;
+    delete state.suggestion;
+  }
+
+  function comparison() {
+    if (!group || jobs.size || debate || group.completed.size < 2) return;
+    const { topic, targets, completed } = group;
+    const speakers = targets.filter((member) => completed.has(member));
+    const answers = [];
+    for (const member of speakers) {
+      const answer = completed.get(member);
+      if (!answer || answer.connection !== select(member) || !available(member)) return;
+      answers.push({ member, text: answer.text });
+    }
+    return { topic, speakers, answers };
+  }
+
+  function updateSuggestion() {
+    if (!group) return;
+    const proposal = comparison();
+    if (!proposal) {
+      delete state.suggestion;
+      return;
+    }
+    if (state.suggestion) return;
+    const names = memberNames(state.peers);
+    state.suggestion = {
+      id: group.id,
+      speakers: proposal.speakers,
+      hasAttachment: group.hasAttachment,
+      sharing: previewSharing({ ...proposal, names, history: [] }),
+    };
   }
 
   function stalledJob() {
@@ -130,6 +179,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       const peer = connection && tabs.get(connection)?.peer;
       if (peer) state.peers[member] = peer;
     }
+    updateSuggestion();
     save?.({
       rows: state.rows,
       latest: state.latest,
@@ -178,7 +228,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     }, 120_000);
   }
 
-  function run(turn: Turn, image?: Attachment) {
+  function run(turn: Turn, image?: Attachment, questionId?: string) {
     const member = turn.member;
     const connection = debate ? debate.connections.get(member) : select(member);
     const peer = connection && tabs.get(connection)?.peer;
@@ -191,7 +241,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     const row = { member, name: `@${memberNames(state.peers)[member]}`, text: '' };
     appendRow(row);
     const timer = idleTimeout(member);
-    const job: Job = { row, turn, timer, connection };
+    const job: Job = { row, turn, timer, connection, questionId };
     jobs.set(member, job);
     connection.send({ type: 'start', id: turn.id, prompt: turn.prompt, ...(image && { image }) });
     if (image && jobs.get(member) === job) {
@@ -210,6 +260,11 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       render();
     }
     for (const member of jobs.keys()) stop(member, message);
+  }
+
+  function closeRoom() {
+    clearSuggestion();
+    stopAll('모든 채팅 화면을 닫아 중단했어요.');
   }
 
   function speak(member: Member) {
@@ -251,6 +306,9 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       }
       return;
     }
+    if (group && group.id === job.questionId) {
+      group.completed.set(member, { text: turn.answer, connection: job.connection });
+    }
     const following = next(turn);
     if (following) run(following);
     else {
@@ -267,6 +325,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     const tab = tabs.get(connection);
     if (!tab) return;
     tabs.delete(connection);
+    if (group?.completed.get(tab.member)?.connection === connection) clearSuggestion();
 
     if (jobs.get(tab.member)?.connection === connection) stop(tab.member, '탭 연결 끊김');
     render();
@@ -279,6 +338,12 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     const job = jobs.get(member);
     if (event.type === 'status') {
       tab.peer = { model: labels[event.model], ready: event.ready, error: event.error };
+      if (
+        event.error === newChatRequired &&
+        group?.completed.get(member)?.connection === connection
+      ) {
+        clearSuggestion();
+      }
       if (job?.connection === connection && !event.ready) stop(member, '탭 상태 변경');
       render();
       return;
@@ -356,7 +421,11 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     render();
   }
 
-  function startDiscussion({ speakers, topic }: Extract<RoomCommand, { type: 'debate' }>) {
+  function startDiscussion({
+    speakers,
+    topic,
+    answers,
+  }: Pick<Debate, 'speakers' | 'topic' | 'answers'>) {
     const firstSpeaker = speakers[0];
     if (!firstSpeaker) return;
     const connections = new Map<Member, ChatTab>();
@@ -370,9 +439,10 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
         return;
       }
       connections.set(member, connection);
-      names[member] = peer.model;
+      names[member] = answers ? memberNames(state.peers)[member] : peer.model;
     }
-    debate = { topic, speakers, names, history: [], connections };
+    clearSuggestion();
+    debate = { topic, speakers, names, history: [], connections, answers };
     state.discussion = {
       id: crypto.randomUUID(),
       paused: false,
@@ -381,7 +451,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       participants: speakers.map((member) => names[member]).join(', '),
     };
     state.notice = '';
-    appendRow({ name: '나', text: topic });
+    appendRow({ name: '나', text: answers ? 'AI끼리 토론하기' : topic });
     speak(firstSpeaker);
   }
 
@@ -415,6 +485,16 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
         event.image ? `${isImage(event.image) ? '[이미지]' : '[파일]'} ${prompt}` : prompt,
       ].join(' '),
     });
+    clearSuggestion();
+    if (targets.length >= 2) {
+      group = {
+        id: crypto.randomUUID(),
+        topic: prompt,
+        hasAttachment: Boolean(event.image),
+        targets,
+        completed: new Map(),
+      };
+    }
     const question = event.share ? relayPrompt(lastAnswer, prompt) : prompt;
     for (const member of targets) {
       run(
@@ -425,6 +505,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
           rounds,
         ),
         event.image,
+        group?.id,
       );
     }
   }
@@ -440,6 +521,17 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       return;
     }
     if (debate) return;
+    if (event.type === 'dismissSuggestion' || event.type === 'discussAnswers') {
+      if (event.id !== state.suggestion?.id) return;
+      if (event.type === 'dismissSuggestion') {
+        clearSuggestion();
+        render();
+        return;
+      }
+      const proposal = comparison();
+      if (proposal) startDiscussion(proposal);
+      return;
+    }
     if (event.type === 'debate') startDiscussion(event);
     else ask(event);
   }
@@ -459,6 +551,7 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     receive,
     dispatch,
     stopAll,
+    closeRoom,
     select,
     render,
     notify,
