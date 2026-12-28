@@ -28,6 +28,9 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@huggingface/transformers": "3.8.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/mdast": "^4.0.4",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@wxt-dev/module-react": "^1.2.2",
@@ -35,6 +38,7 @@
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
+    "jsdom": "^27.4.0",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "^6.0.3",
@@ -49,6 +53,9 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-icons": "^5.7.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "unist-util-visit": "^5.2.0",
     "zod": "4.6.7"
   }
 }
