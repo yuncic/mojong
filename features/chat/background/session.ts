@@ -243,7 +243,13 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
     const timer = idleTimeout(member);
     const job: Job = { row, turn, timer, connection, questionId };
     jobs.set(member, job);
-    connection.send({ type: 'start', id: turn.id, prompt: turn.prompt, ...(image && { image }) });
+    connection.send({
+      type: 'start',
+      id: turn.id,
+      prompt: turn.prompt,
+      ...(debate && { speech: true as const }),
+      ...(image && { image }),
+    });
     if (image && jobs.get(member) === job) {
       // Extension timers keep upload checks independent of background-page timer throttling.
       job.attachmentCheck = setInterval(() => {
@@ -389,7 +395,8 @@ export function createSession(publish: (room: Room) => void, save?: (history: Hi
       // 토론 발언에서는 다음 발언자 지시를 제거한 원문만 표시한다.
       const markdown = !debate && event.type === 'snapshot' ? event.markdown : undefined;
       if (text === turn.answer && markdown === row.markdown) return;
-      if (text !== turn.answer) {
+      const formatOnly = event.type === 'snapshot' && event.formatOnly;
+      if (text !== turn.answer && !formatOnly) {
         clearTimeout(job.timer);
         job.timer = idleTimeout(member);
       }

@@ -3,7 +3,14 @@ import { z } from 'zod';
 import { room } from '@/shared/protocol';
 
 const key = 'chat.history';
+// 1.2.0 기록에는 별도 서식 문자열이 있다. 당시 공유된 text와 마지막 답변을 그대로 복원한다.
+const savedRow = room.shape.rows.element
+  .extend({
+    markdown: z.union([z.literal(true), z.string()]).optional(),
+  })
+  .transform(({ markdown, ...row }) => (markdown === true ? { ...row, markdown } : row));
 const historySchema = room.pick({ rows: true, latest: true, notice: true, busy: true }).extend({
+  rows: z.array(savedRow),
   // Keep the transcript even when the last speaker is no longer supported.
   latest: room.shape.latest.catch(undefined),
   lastAnswer: z.string().max(answerLimit),

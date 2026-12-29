@@ -1,5 +1,5 @@
 import { failureCodes } from './deliveryFailure';
-import { messageLimit, followLimit, answerLimit, markdownLimit, promptLimit } from './textLimits';
+import { messageLimit, followLimit, answerLimit, promptLimit } from './textLimits';
 import { webMembers, webSites } from './webSites';
 import { attachmentSchema } from './attachment';
 import { z } from 'zod';
@@ -27,8 +27,8 @@ const speakers = z
   .max(members.length)
   .refine((group) => new Set(group).size === group.length);
 const text = z.string().min(1).max(answerLimit);
-// true는 원문 자체가 Markdown인 경우다. 같은 긴 문자열을 두 번 전송하거나 보관하지 않는다.
-const markdown = z.union([z.literal(true), z.string().min(1).max(markdownLimit)]).optional();
+// 본문은 text 하나다. 사용자 메시지와 일반 텍스트에는 표시 플래그가 없다.
+const markdown = z.literal(true).optional();
 export function parseMessage(message: string) {
   const match = /^(@[ABC](?: +@[ABC]){0,2}) +(?!@[A-Z](?: |$))(\S.*)$/s.exec(message.trim());
   if (!match) return;
@@ -84,6 +84,7 @@ export type SubmissionReceipt = z.infer<typeof submissionReceipt>;
 export const request = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('start'),
+    speech: z.literal(true).optional(),
     id,
     prompt: z.string().min(1).max(promptLimit),
     image: attachmentSchema.optional(),
@@ -106,7 +107,13 @@ export const reply = z.discriminatedUnion('type', [
     delayed: z.boolean(),
     canReveal: z.boolean().optional(),
   }),
-  z.object({ type: z.literal('snapshot'), id, text, markdown }),
+  z.object({
+    type: z.literal('snapshot'),
+    id,
+    text,
+    markdown,
+    formatOnly: z.literal(true).optional(),
+  }),
   z.object({ type: z.literal('delta'), id, text }),
 
   z.object({ type: z.literal('done'), id }),

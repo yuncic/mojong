@@ -201,13 +201,12 @@ try {
     for (const row of rows) {
       if (format === 'GFM') assert.equal(row.text, markdown);
       else {
-        const plainTable = quotes
-          .map((rowCells) => rowCells.join(row.member === 'A' ? '\t' : ' | '))
-          .join('\n');
-        assert(row.text.includes(plainTable));
-        assert(row.text.includes('할인은 10%입니다.'));
-        assert(row.text.includes('*별도 문의*'));
-        assert(row.text.endsWith('한빛이 기본 비용이 더 저렴합니다.'));
+        assert.equal(row.markdown, true);
+        assert(row.text.includes('| 업체 | 금액 | 포함 항목 | 추가 비용 |'));
+        assert(row.text.includes('| --- | --- | --- | --- |'));
+        assert(row.text.includes('**10%**'));
+        assert(row.text.includes('\\*별도 문의\\*'));
+        assert(row.text.endsWith('**한빛**이 기본 비용이 더 저렴합니다.'));
       }
     }
     assert.equal(history.lastAnswer, rows.find((row) => row.member === history.latest.member).text);

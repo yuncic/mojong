@@ -28,7 +28,7 @@ function setup() {
     session.receive(tab, { type: 'status', ready: true, model: 'fixture' });
     function reply(text: string) {
       const id = starts.at(-1)!.id;
-      session.receive(tab, { type: 'snapshot', id, text, markdown: '화면용' });
+      session.receive(tab, { type: 'snapshot', id, text, markdown: true });
       session.receive(tab, { type: 'done', id });
     }
     return { tab, starts, reply };
@@ -82,7 +82,7 @@ test.each(['실패', '중단', '시간 초과', '빈 답변'])(
     expect(speech.image).toBeUndefined();
     for (const source of ['원래 질문', '첫 번째 원문', '두 번째 원문'])
       expect(speech.prompt).toContain(source);
-    expect(speech.prompt).not.toMatch(/미완성|화면용|견적.txt|YWJj/);
+    expect(speech.prompt).not.toMatch(/미완성|견적.txt|YWJj/);
     session.dispatch({ type: 'stop' });
     session.dispatch(event);
     expect(first.starts).toHaveLength(2);
@@ -172,4 +172,24 @@ test('같은 탭에서 다른 대화로 이동하면 원래 탭이 다시 준비
   session.dispatch({ type: 'discussAnswers', id });
   expect(suggestion()).toBeUndefined();
   expect(first.starts).toHaveLength(1);
+});
+
+test('각 참여자의 첫 발언에 세 Markdown 답변을 그대로 전달한다', () => {
+  const { first, second, third, ask, session, suggestion } = setup();
+  ask('@A @B @C 비교');
+  const answers = [
+    '| 업체 | 금액 |\n| --- | --- |\n| 한빛 | 21 |',
+    '```python\nreturn cost\n```',
+    '**다온**',
+  ];
+  const participants = [first, second, third];
+  participants.forEach((agent, index) => agent.reply(answers[index]!));
+  session.dispatch({ type: 'discussAnswers', id: suggestion()!.id });
+  for (const [index, agent] of participants.entries()) {
+    const speech = agent.starts[1]!;
+    expect(speech.speech).toBe(true);
+    for (const answer of answers) expect(speech.prompt).toContain(answer);
+    agent.reply(`비교 NEXT=${['B', 'C', 'A'][index]}`);
+  }
+  session.dispatch({ type: 'stop' });
 });

@@ -31,7 +31,7 @@ const Message = memo(({ name, text, markdown, handoff, character }: MessageProps
       </b>
       {character && markdown ? (
         <div className={styles.bubble}>
-          <AnswerMarkdown source={markdown === true ? text : markdown} />
+          <AnswerMarkdown source={text} />
         </div>
       ) : (
         <p className={styles.bubble}>{text}</p>
