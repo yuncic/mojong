@@ -4,7 +4,9 @@ import { readMarkdownResponse } from './markdownResponse';
 export const claude: Site = {
   model: 'claude',
   editor: '[data-testid="chat-input"][contenteditable=true]',
-  question: '[data-testid="user-message"] .standard-markdown, [data-testid="user-message"] p',
+  // 인용된 표와 코드가 여러 문단으로 분리되면 메시지 전체를 대조한다.
+  question:
+    '[data-testid="user-message"], [data-testid="user-message"] .standard-markdown, [data-testid="user-message"] p',
   response: '[data-testid="assistant-message"] .standard-markdown',
   readResponse: readMarkdownResponse,
   settleDelay: 600,

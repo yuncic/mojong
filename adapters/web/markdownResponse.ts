@@ -8,6 +8,11 @@ function codeFence(code: string, minimum: number) {
   return '`'.repeat(length);
 }
 
+function codeBlock(code: string) {
+  const fence = codeFence(code, 3);
+  return content(`\n${code}\n`, `\n\n${fence}\n${code.replace(/\n$/, '')}\n${fence}\n\n`);
+}
+
 function tableCell(markdown: string) {
   return markdown.trim().replace(/\n+/g, ' ').replaceAll('|', '\\|');
 }
@@ -43,7 +48,7 @@ function isExcluded(element: Element) {
   );
 }
 
-// Read both representations in one pass. Only the original text is sent to another AI.
+// DOM을 한 번 순회해 본문과 한도 초과 시 사용할 일반 텍스트를 추출한다.
 export function readMarkdownResponse(
   response: HTMLElement,
   skipBlock?: (block: Element) => boolean,
@@ -136,8 +141,7 @@ export function readMarkdownResponse(
       case 'pre': {
         const code = children(node.querySelector('code') ?? node).text;
         if (!code.trim()) complete = false;
-        const fence = codeFence(code, 3);
-        return content(`\n${code}\n`, `\n\n${fence}\n${code.replace(/\n$/, '')}\n${fence}\n\n`);
+        return codeBlock(code);
       }
       case 'ol':
       case 'ul':
@@ -170,6 +174,7 @@ export function readMarkdownResponse(
       case 'del':
         return content(text, `~~${markdown}~~`);
       case 'code': {
+        if (text.includes('\n') && !node.closest('td,th')) return codeBlock(text);
         const fence = codeFence(text, 1);
         return content(text, `${fence} ${text} ${fence}`);
       }

@@ -7,12 +7,43 @@ function follows(first: HTMLElement, second: HTMLElement) {
   return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
+// ChatGPT와 Claude는 전송 후 코드 블록을 그리면서 경계 기호를 숨긴다.
+// 모종이 생성한 블록의 양 끝만 제거하고 코드 내부와 나머지 질문 전체를 대조한다.
+export function matchesRenderedCode(node: HTMLElement, prompt: string) {
+  if (!prompt.includes('```')) return false;
+  const lines = prompt.replace(/(<answer\d*>)(?=`{3,}\n)/g, '$1\n').split('\n');
+  let opening = -1;
+  for (const [index, line] of lines.entries()) {
+    if (opening < 0) {
+      if (/^`{3,}$/.test(line)) opening = index;
+      continue;
+    }
+    const fence = lines[opening]!;
+    if (
+      line !== fence &&
+      !(line.startsWith(fence) && /^<\/answer\d*>$/.test(line.slice(fence.length)))
+    )
+      continue;
+    lines[opening] = '';
+    lines[index] = line.slice(fence.length);
+    opening = -1;
+  }
+  const rendered = lines.join('\n');
+  if (rendered === prompt) return false;
+  const expected = rendered.replace(/\s+/g, '');
+  return (
+    expected.length > 0 &&
+    [node.innerText, node.textContent].some((value) => value?.replace(/\s+/g, '') === expected)
+  );
+}
+
 function matchesPrompt(node: HTMLElement, prompt: string, site: Site) {
   const text = normalize(node.innerText);
   const expected = normalize(prompt);
   if (text === expected) return true;
   const compactText = (node.textContent ?? '').replace(/\s+/g, '');
   if (compactText === prompt.replace(/\s+/g, '')) return true;
+  if (matchesRenderedCode(node, prompt)) return true;
   return Boolean(site.acceptsPartialQuestion && text.includes(expected));
 }
 
