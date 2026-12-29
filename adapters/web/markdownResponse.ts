@@ -57,6 +57,7 @@ function isExcluded(element: Element) {
 export function readMarkdownResponse(
   response: HTMLElement,
   skipBlock?: (block: Element) => boolean,
+  codeBlocks?: ReadonlyMap<Element, { code: string; language: string }>,
 ) {
   let complete = true;
   let hasRenderedContent = false;
@@ -129,6 +130,8 @@ export function readMarkdownResponse(
     }
     if (!(node instanceof Element) || isExcluded(node)) return content('');
 
+    const block = codeBlocks?.get(node);
+    if (block) return codeBlock(block.code, block.language);
     switch (node.localName) {
       case 'table-block':
       case 'code-block': {
