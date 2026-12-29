@@ -31,6 +31,8 @@ const details = [
     '서울 외 지역은 예약 전에 방문 가능 시간과 출장비를 확인해 주세요. Weekend support is available upon request.',
   ],
 ];
+const python = 'def total(price):\n    return price * 2';
+const typescript = `const message: string = "${'long line '.repeat(24)}";`;
 const markdown = [
   '### 상세 견적',
   '',
@@ -42,6 +44,14 @@ const markdown = [
   '',
   '```txt',
   '**강조 아님**',
+  '```',
+  '',
+  '```python',
+  python,
+  '```',
+  '',
+  '```typescript',
+  typescript,
   '```',
   '',
   '[링크](javascript:alert(1)) ![사진](https://example.invalid/image.png)',
@@ -238,8 +248,33 @@ try {
         } else {
           assert.equal(await answer.locator('strong').textContent(), '강조');
           assert.equal(await answer.getByRole('listitem').textContent(), '검토 필요');
-          assert.equal((await answer.locator('pre code').textContent()).trim(), '**강조 아님**');
+          assert.equal(await answer.locator('pre code').first().textContent(), '**강조 아님**');
+          for (const [name, code] of [
+            ['Python', python],
+            ['TypeScript', typescript],
+          ]) {
+            const pre = answer.locator(`pre[aria-label="${name}"]`);
+            assert.equal(await pre.textContent(), code);
+            assert((await pre.locator('.hljs-keyword').count()) > 0);
+            if (name === 'TypeScript')
+              assert(await pre.evaluate((element) => element.scrollWidth > element.clientWidth));
+          }
         }
+      }
+      if (format === 'GFM') {
+        const row = answers.nth(previous);
+        await row.getByRole('button', { name: 'Python 복사' }).scrollIntoViewIfNeeded();
+        await row.locator('pre[aria-label="TypeScript"]').scrollIntoViewIfNeeded();
+        await panel.screenshot({ path: `.output/46-${page}.png` });
+        await row.getByRole('button', { name: 'Python 복사' }).click();
+        await row.getByText('복사됨', { exact: true }).waitFor();
+        assert.equal(
+          await panel.evaluate(
+            async () =>
+              (await chrome.storage.session.get('chat.history'))['chat.history'].lastAnswer,
+          ),
+          markdown,
+        );
       }
       if (width === 360)
         await panel.screenshot({
