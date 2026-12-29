@@ -88,3 +88,11 @@ test('답변과 공유 질문이 최대 길이여도 탭 메시지 한도를 지
   expect(prompt.endsWith(instruction)).toBe(true);
   expect(request.safeParse({ type: 'start', id: crypto.randomUUID(), prompt }).success).toBe(true);
 });
+
+test('답변의 마지막 코드 블록이 후속 질문을 포함하지 않도록 태그를 별도 줄에 둔다', () => {
+  const answer = '```python\nprint(21)\n```';
+  const question = '다음 코드와 비교\n```ts\nprint(42)\n```';
+  expect(relayPrompt(answer, question)).toContain(
+    `<answer>\n${answer}\n</answer>\n사용자 요청\n${question}`,
+  );
+});

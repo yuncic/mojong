@@ -140,3 +140,22 @@ test('세 답변 중 짧은 답변을 온전히 남기고 긴 답변에는 남�
   expect(Math.abs(long[0]!.length - long[1]!.length)).toBeLessThanOrEqual(1);
   expect(debatePrompt(debate, 'A')).not.toContain('짧은 답변');
 });
+
+test('토론의 코드 인용 태그 줄바꿈까지 분량에 포함한다', () => {
+  const code = '```python\nprint(21)\n```';
+  const debate: Debate = {
+    topic: '비교',
+    names: { A: 'ChatGPT', B: 'Gemini' },
+    speakers: ['A', 'B'],
+    history: [],
+    answers: [
+      { member: 'A', text: code },
+      { member: 'B', text: '일반' },
+    ],
+  };
+  const prompt = debatePrompt(debate, 'A');
+  expect(prompt).toContain(`<answer>\n${code}\n</answer>\n`);
+  debate.answers![0]!.text = `${code}\n${'가'.repeat(90000)}`;
+  debate.answers![1]!.text = '나'.repeat(90000);
+  expect(debatePrompt(debate, 'A').length).toBeLessThanOrEqual(promptLimit);
+});
