@@ -131,3 +131,43 @@ test('여러 인용의 코드 경계만 숨겨도 코드 내부 백틱과 종료
     false,
   );
 });
+
+test.each([
+  ['<pre><code class="highlight language-python">print(42)</code></pre>', 'python'],
+  ['<pre data-language="TypeScript"><code>print(42)</code></pre>', 'TypeScript'],
+  [
+    '<code-block><div class="code-block-decoration"><span>C++</span></div><pre>print(42)</pre></code-block>',
+    'C++',
+  ],
+  ['<code data-lang="c#">print(42)</code>', 'c#'],
+  ['<pre data-language="bad&#10;label">print(42)</pre>', ''],
+])('명시된 코드 언어만 여는 경계에 보존한다 %s', (html, language) => {
+  const result = claude.readResponse(answer(html));
+  expect(result?.markdown).toBe(['```'.concat(language), 'print(42)', '```'].join('\n'));
+});
+
+test.each(['', 'Python', 'python'])(
+  '언어 표시가 "%s"인 경우에도 코드와 인용 태그를 대조한다',
+  (label) => {
+    const prompt = '<answer2>```python\nprint(42)\n```</answer2>\n결과는?';
+    const node = answer(`&lt;answer2&gt;${label}<pre>print(42)</pre>&lt;/answer2&gt;결과는?`);
+    expect(matchesRenderedCode(node, prompt)).toBe(true);
+    expect(matchesRenderedCode(node, prompt.replace('42', '43'))).toBe(false);
+    expect(matchesRenderedCode(node, prompt.replace('</answer2>', '</answer1>'))).toBe(false);
+    expect(matchesRenderedCode(node, prompt.replace('결과는?', ''))).toBe(false);
+  },
+);
+
+test('언어가 섞여도 닫는 경계의 언어명과 내부 백틱은 코드로 유지한다', () => {
+  const prompt = '````ts\nconst x = `a`\n```\n````\n```python\nprint(42)\n```';
+  const node = answer('TS<pre>const x = `a`\n```</pre><pre>print(42)</pre>');
+  expect(matchesRenderedCode(node, prompt)).toBe(true);
+  expect(matchesRenderedCode(node, `${prompt}python`)).toBe(false);
+  expect(matchesRenderedCode(node, prompt.replace('`a`', 'a'))).toBe(false);
+});
+
+test('언어명이 코드 시작 부분과 겹쳐도 본문을 유지한다', () => {
+  const prompt = '```c\nchar x;\n```';
+  expect(matchesRenderedCode(answer('<pre>char x;</pre>'), prompt)).toBe(true);
+  expect(matchesRenderedCode(answer('C<pre>char x;</pre>'), prompt)).toBe(true);
+});

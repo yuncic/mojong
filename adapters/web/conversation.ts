@@ -1,3 +1,4 @@
+import { codeLanguage } from './codeLanguage';
 import { newChatRequired } from '@/shared/protocol';
 import { normalize, readEditor, visible, type Site } from './dom';
 
@@ -7,34 +8,56 @@ function follows(first: HTMLElement, second: HTMLElement) {
   return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
-// ChatGPT와 Claude는 전송 후 코드 블록을 그리면서 경계 기호를 숨긴다.
-// 모종이 생성한 블록의 양 끝만 제거하고 코드 내부와 나머지 질문 전체를 대조한다.
-export function matchesRenderedCode(node: HTMLElement, prompt: string) {
-  if (!prompt.includes('```')) return false;
-  const lines = prompt.replace(/(<answer\d*>)(?=`{3,}\n)/g, '$1\n').split('\n');
-  let opening = -1;
+// 사이트가 코드 경계를 숨기고 언어 이름만 별도 제목으로 표시할 수 있다.
+// 닫힌 블록만 바꾸고 인용 태그, 코드 내부 백틱과 질문의 나머지는 그대로 비교한다.
+function renderedParts(prompt: string) {
+  const lines = prompt.split(/\r?\n/);
+  const parts: { before: string; language: string }[] = [];
+  let opening: { index: number; fence: string; language: string; prefix: string } | undefined;
+  let start = 0;
   for (const [index, line] of lines.entries()) {
-    if (opening < 0) {
-      if (/^`{3,}$/.test(line)) opening = index;
+    if (!opening) {
+      const match = /^(<answer\d*>)?(`{3,})([^`]*)$/.exec(line);
+      if (!match) continue;
+      const language = codeLanguage(match[3]);
+      if (match[3]?.trim() && !language) continue;
+      opening = { index, fence: match[2]!, language, prefix: match[1] ?? '' };
       continue;
     }
-    const fence = lines[opening]!;
-    if (
-      line !== fence &&
-      !(line.startsWith(fence) && /^<\/answer\d*>$/.test(line.slice(fence.length)))
-    )
-      continue;
-    lines[opening] = '';
-    lines[index] = line.slice(fence.length);
-    opening = -1;
+    if (!line.startsWith(opening.fence)) continue;
+    const suffix = line.slice(opening.fence.length);
+    if (suffix && !/^<\/answer\d*>$/.test(suffix)) continue;
+    const before = lines.slice(start, opening.index).join('') + opening.prefix;
+    parts.push({ before: before.replace(/\s+/g, ''), language: opening.language });
+    start = opening.index + 1;
+    lines[index] = suffix;
+    opening = undefined;
   }
-  const rendered = lines.join('\n');
-  if (rendered === prompt) return false;
-  const expected = rendered.replace(/\s+/g, '');
-  return (
-    expected.length > 0 &&
-    [node.innerText, node.textContent].some((value) => value?.replace(/\s+/g, '') === expected)
-  );
+  return { parts, tail: lines.slice(start).join('').replace(/\s+/g, '') };
+}
+
+export function matchesRenderedCode(node: HTMLElement, prompt: string) {
+  if (!prompt.includes('```')) return false;
+  const { parts, tail } = renderedParts(prompt);
+  if (!parts.length) return false;
+  return [node.innerText, node.textContent].some((value) => {
+    const actual = value?.replace(/\s+/g, '');
+    if (!actual) return false;
+    let offset = 0;
+    for (const [index, { before, language }] of parts.entries()) {
+      if (!actual.startsWith(before, offset)) return false;
+      offset += before.length;
+      if (!language) continue;
+      // C 코드가 char로 시작하는 경우처럼 본문 첫 글자를 언어명으로 소비하지 않는다.
+      const next = parts[index + 1]?.before;
+      if (next === undefined ? actual.slice(offset) === tail : actual.startsWith(next, offset))
+        continue;
+      const label = actual.slice(offset, offset + language.length);
+      if (label.toLowerCase() !== language.toLowerCase()) return false;
+      offset += language.length;
+    }
+    return actual.slice(offset) === tail;
+  });
 }
 
 function matchesPrompt(node: HTMLElement, prompt: string, site: Site) {

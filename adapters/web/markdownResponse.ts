@@ -1,3 +1,5 @@
+import { readCodeLanguage } from './codeLanguage';
+
 function content(text: string, markdown = text) {
   return { text, markdown };
 }
@@ -8,9 +10,12 @@ function codeFence(code: string, minimum: number) {
   return '`'.repeat(length);
 }
 
-function codeBlock(code: string) {
+function codeBlock(code: string, language: string) {
   const fence = codeFence(code, 3);
-  return content(`\n${code}\n`, `\n\n${fence}\n${code.replace(/\n$/, '')}\n${fence}\n\n`);
+  return content(
+    `\n${code}\n`,
+    `\n\n${fence}${language}\n${code.replace(/\n$/, '')}\n${fence}\n\n`,
+  );
 }
 
 function tableCell(markdown: string) {
@@ -139,9 +144,10 @@ export function readMarkdownResponse(
       case 'table':
         return tableText(node as HTMLTableElement);
       case 'pre': {
-        const code = children(node.querySelector('code') ?? node).text;
+        const source = node.querySelector('code') ?? node;
+        const code = children(source).text;
         if (!code.trim()) complete = false;
-        return codeBlock(code);
+        return codeBlock(code, readCodeLanguage(source));
       }
       case 'ol':
       case 'ul':
@@ -174,7 +180,9 @@ export function readMarkdownResponse(
       case 'del':
         return content(text, `~~${markdown}~~`);
       case 'code': {
-        if (text.includes('\n') && !node.closest('td,th')) return codeBlock(text);
+        const language = readCodeLanguage(node);
+        if ((language || text.includes('\n')) && !node.closest('td,th,pre'))
+          return codeBlock(text, language);
         const fence = codeFence(text, 1);
         return content(text, `${fence} ${text} ${fence}`);
       }
