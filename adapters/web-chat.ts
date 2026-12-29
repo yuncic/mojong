@@ -1,5 +1,6 @@
 import { watchFailures } from './web/failures';
-import { answerLimit, markdownLimit } from '@/shared/textLimits';
+import { selectAnswer } from './web/answer';
+import { answerLimit } from '@/shared/textLimits';
 import type { Attachment } from '@/shared/attachment';
 import { attachedPreview, hasAttachment, pasteAttachment } from './web/attachment';
 import { watchHiddenTurn, recheckHiddenResponse } from './web/hiddenTurn';
@@ -11,14 +12,8 @@ import { normalize, readEditor, stopButton, visible } from './web/dom';
 import { waitForCancellation } from './web/cancellation';
 import { draftWarning, trackConversation } from './web/conversation';
 
-// 웹 답변은 원문과 서식을 항상 함께 갱신한다. delta는 로컬 테스트 탭에서만 사용한다.
+// 웹 답변은 완성 중인 본문 전체를 보낸다. delta는 로컬 테스트 탭에서만 사용한다.
 type WebTabReply = Exclude<TabReply, { type: 'delta' }>;
-
-function displayMarkdown(text: string, source: string) {
-  if (!source || source.length > markdownLimit) return;
-  if (source === text) return true;
-  return source;
-}
 
 type Job = {
   readFailure: ReturnType<typeof watchFailures>;
@@ -36,7 +31,9 @@ type Job = {
   phase: 'attaching' | 'filling' | 'ready' | 'clicked' | 'posted';
   filledAt?: number;
   text: string;
-  markdown?: string | true;
+  markdown?: true;
+  speech?: true;
+  previousVisibleText?: string;
 
   sentFromPath?: string;
   firstDestination?: string;
@@ -339,7 +336,7 @@ export function observeWebChat(
   function updateResponse(job: Job, response: HTMLElement) {
     const content = site.readResponse(response);
     if (!content) return resetSettle();
-    const text = content.text.trim();
+    const { text, markdown } = selectAnswer(content, job.speech);
     const hasStop = Boolean(stopButton());
     if (!text) return resetSettle();
     if (text.length > answerLimit) {
@@ -348,13 +345,21 @@ export function observeWebChat(
       cancel(job);
       return;
     }
-    const markdown = displayMarkdown(text, content.markdown.trim());
+    // 서식만 바뀌어도 화면은 갱신하되 응답 제한 시간을 연장하지 않는다.
+    const formatOnly = job.previousVisibleText === content.text;
+    job.previousVisibleText = content.text;
     if (text !== job.text || markdown !== job.markdown) {
       resetSettle();
       job.hint?.restart();
       job.text = text;
       job.markdown = markdown;
-      emit({ type: 'snapshot', id: job.id, text, markdown });
+      emit({
+        type: 'snapshot',
+        id: job.id,
+        text,
+        markdown,
+        ...(formatOnly && { formatOnly: true as const }),
+      });
     }
     let delay = site.settleDelay ?? 0;
     if (hasStop || !site.hasCompleted(response)) {
@@ -450,6 +455,7 @@ export function observeWebChat(
         readFailure: watchFailures(site),
         id: event.id,
         prompt: event.prompt,
+        speech: event.speech,
         phase: event.image ? 'attaching' : 'filling',
         text: '',
       };

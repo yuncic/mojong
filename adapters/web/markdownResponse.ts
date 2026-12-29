@@ -1,3 +1,5 @@
+import { readCodeLanguage } from './codeLanguage';
+
 function content(text: string, markdown = text) {
   return { text, markdown };
 }
@@ -6,6 +8,14 @@ function codeFence(code: string, minimum: number) {
   let length = minimum;
   for (const match of code.matchAll(/`+/g)) length = Math.max(length, match[0].length + 1);
   return '`'.repeat(length);
+}
+
+function codeBlock(code: string, language: string) {
+  const fence = codeFence(code, 3);
+  return content(
+    `\n${code}\n`,
+    `\n\n${fence}${language}\n${code.replace(/\n$/, '')}\n${fence}\n\n`,
+  );
 }
 
 function tableCell(markdown: string) {
@@ -43,7 +53,7 @@ function isExcluded(element: Element) {
   );
 }
 
-// Read both representations in one pass. Only the original text is sent to another AI.
+// DOM을 한 번 순회해 본문과 한도 초과 시 사용할 일반 텍스트를 추출한다.
 export function readMarkdownResponse(
   response: HTMLElement,
   skipBlock?: (block: Element) => boolean,
@@ -134,10 +144,10 @@ export function readMarkdownResponse(
       case 'table':
         return tableText(node as HTMLTableElement);
       case 'pre': {
-        const code = children(node.querySelector('code') ?? node).text;
+        const source = node.querySelector('code') ?? node;
+        const code = children(source).text;
         if (!code.trim()) complete = false;
-        const fence = codeFence(code, 3);
-        return content(`\n${code}\n`, `\n\n${fence}\n${code.replace(/\n$/, '')}\n${fence}\n\n`);
+        return codeBlock(code, readCodeLanguage(source));
       }
       case 'ol':
       case 'ul':
@@ -170,6 +180,9 @@ export function readMarkdownResponse(
       case 'del':
         return content(text, `~~${markdown}~~`);
       case 'code': {
+        const language = readCodeLanguage(node);
+        if ((language || text.includes('\n')) && !node.closest('td,th,pre'))
+          return codeBlock(text, language);
         const fence = codeFence(text, 1);
         return content(text, `${fence} ${text} ${fence}`);
       }

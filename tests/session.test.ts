@@ -395,17 +395,23 @@ test('동시 전송에서 한 탭의 실패는 다른 탭의 답변을 중단하
   expect(latest()?.busy).toBe(false);
 });
 
-test('텍스트가 같아도 마지막 서식을 반영하고 다음 AI에는 표시용 링크 없이 원문을 전달한다', () => {
+test('마지막 Markdown 본문 하나를 표시하고 다음 AI에도 동일하게 전달한다', () => {
   const { session, first, second, id, latest } = setup();
   const text = '업체 한빛';
   const markdown = '업체 [한빛](https://example.org)';
   session.receive(first.tab, { type: 'snapshot', id, text, markdown: true });
-  session.receive(first.tab, { type: 'snapshot', id, text, markdown });
-  expect(latest()?.rows.at(-1)).toMatchObject({ text, markdown });
+  session.receive(first.tab, {
+    type: 'snapshot',
+    id,
+    text: markdown,
+    markdown: true,
+    formatOnly: true,
+  });
+  expect(latest()?.rows.at(-1)).toMatchObject({ text: markdown, markdown: true });
   session.receive(first.tab, { type: 'done', id });
   expect(second.messages[0]).toMatchObject({
     type: 'start',
-    prompt: expect.stringContaining('<answer>업체 한빛</answer>'),
+    prompt: expect.stringContaining('<answer>업체 [한빛](https://example.org)</answer>'),
   });
   session.stopAll('종료');
 });
@@ -417,7 +423,13 @@ test('서식만 변경되면 타임아웃을 연장하지 않고 중단 메시�
     const text = '응답';
     session.receive(first.tab, { type: 'snapshot', id, text, markdown: true });
     vi.advanceTimersByTime(110_000);
-    session.receive(first.tab, { type: 'snapshot', id, text, markdown: '**응답**' });
+    session.receive(first.tab, {
+      type: 'snapshot',
+      id,
+      text: '**응답**',
+      markdown: true,
+      formatOnly: true,
+    });
     vi.advanceTimersByTime(10_000);
     expect(latest()?.rows.at(-1)?.text).toContain('응답 시간 초과');
     expect(latest()?.rows.at(-1)?.markdown).toBeUndefined();
@@ -426,17 +438,18 @@ test('서식만 변경되면 타임아웃을 연장하지 않고 중단 메시�
   }
 });
 
-test('토론에서 다음 발언자 표식과 화면용 링크가 노출되거나 전달되지 않는다', () => {
+test('토론에서 발언용 텍스트를 요청하고 다음 발언자 표식을 제거한다', () => {
   const { session, first, second, latest } = setup();
   session.stopAll('종료');
   session.dispatch({ type: 'debate', speakers: ['A', 'B'], topic: '비용 비교' });
   const turn = first.messages.at(-1);
   if (turn?.type !== 'start') throw new Error('토론 시작 실패');
+  expect(turn.speech).toBe(true);
   session.receive(first.tab, {
     type: 'snapshot',
     id: turn.id,
     text: '기본 비용 NEXT=B',
-    markdown: '[기본 비용](https://example.org) **NEXT=B**',
+    markdown: true,
   });
   expect(latest()?.rows.at(-1)?.text).toBe('기본 비용');
   expect(latest()?.rows.at(-1)?.markdown).toBeUndefined();

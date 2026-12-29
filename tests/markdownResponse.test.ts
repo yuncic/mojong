@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { expect, test } from 'vitest';
+import { matchesRenderedCode } from '@/adapters/web/conversation';
 import { chatgpt } from '@/adapters/web/chatgpt';
 import { claude } from '@/adapters/web/claude';
 import { gemini } from '@/adapters/web/gemini';
@@ -93,4 +94,80 @@ test('숨긴 계산과 도구를 빼고 본문에 남은 GFM 원문을 유지한
       `<button>도구</button><span aria-hidden="true">장식</span><span hidden>숨김</span>${gfm}`,
   );
   expect(gemini.readResponse(response)).toEqual({ text: gfm, markdown: gfm });
+});
+
+test('pre 밖에서 여러 줄로 표시된 코드도 줄바꿈과 코드 경계를 유지한다', () => {
+  const code = 'cost = 210000\nprint(cost * 2)';
+  const node = answer(`<div>Python</div><code>${code}</code>`);
+  Object.defineProperty(node, 'innerText', { value: code });
+  expect(chatgpt.readResponse(node)?.markdown).toContain(['```', code, '```'].join('\n'));
+});
+
+test('Claude가 여러 문단에 나눈 질문 전체를 대조할 수 있다', () => {
+  const page = answer(
+    '<article><div data-testid="user-message"><p>견적</p><p>코드</p></div></article>',
+  );
+  expect(page.querySelector(claude.question)?.textContent).toBe('견적코드');
+});
+
+test('Claude가 코드 경계만 숨겼을 때 전체 내용이 같은 질문만 인정한다', () => {
+  const node = answer(
+    '<div data-testid="user-message"><p>표</p><pre>cost = 21</pre><p>결과는?</p></div>',
+  ).firstElementChild as HTMLElement;
+  const prompt = '표\n```\ncost = 21\n```\n결과는?';
+  expect(matchesRenderedCode(node, prompt)).toBe(true);
+  expect(matchesRenderedCode(node, prompt.replace('21', '34'))).toBe(false);
+  expect(matchesRenderedCode(node, prompt.replace('결과는?', ''))).toBe(false);
+});
+
+test('여러 인용의 코드 경계만 숨겨도 코드 내부 백틱과 종료 태그를 보존한다', () => {
+  const code = 'const cost = `21`';
+  const prompt = ['<answer>표', '```', code, '```</answer>'].join('\n');
+  const node = answer(
+    '<p>&lt;answer&gt;표</p><pre>const cost = `21`</pre>&lt;/answer&gt;'.repeat(3),
+  );
+  expect(matchesRenderedCode(node, Array(3).fill(prompt).join('\n'))).toBe(true);
+  expect(matchesRenderedCode(node, Array(3).fill(prompt.replace('`21`', '21')).join('\n'))).toBe(
+    false,
+  );
+});
+
+test.each([
+  ['<pre><code class="highlight language-python">print(42)</code></pre>', 'python'],
+  ['<pre data-language="TypeScript"><code>print(42)</code></pre>', 'TypeScript'],
+  [
+    '<code-block><div class="code-block-decoration"><span>C++</span></div><pre>print(42)</pre></code-block>',
+    'C++',
+  ],
+  ['<code data-lang="c#">print(42)</code>', 'c#'],
+  ['<pre data-language="bad&#10;label">print(42)</pre>', ''],
+])('명시된 코드 언어만 여는 경계에 보존한다 %s', (html, language) => {
+  const result = claude.readResponse(answer(html));
+  expect(result?.markdown).toBe(['```'.concat(language), 'print(42)', '```'].join('\n'));
+});
+
+test.each(['', 'Python', 'python'])(
+  '언어 표시가 "%s"인 경우에도 코드와 인용 태그를 대조한다',
+  (label) => {
+    const prompt = '<answer2>```python\nprint(42)\n```</answer2>\n결과는?';
+    const node = answer(`&lt;answer2&gt;${label}<pre>print(42)</pre>&lt;/answer2&gt;결과는?`);
+    expect(matchesRenderedCode(node, prompt)).toBe(true);
+    expect(matchesRenderedCode(node, prompt.replace('42', '43'))).toBe(false);
+    expect(matchesRenderedCode(node, prompt.replace('</answer2>', '</answer1>'))).toBe(false);
+    expect(matchesRenderedCode(node, prompt.replace('결과는?', ''))).toBe(false);
+  },
+);
+
+test('언어가 섞여도 닫는 경계의 언어명과 내부 백틱은 코드로 유지한다', () => {
+  const prompt = '````ts\nconst x = `a`\n```\n````\n```python\nprint(42)\n```';
+  const node = answer('TS<pre>const x = `a`\n```</pre><pre>print(42)</pre>');
+  expect(matchesRenderedCode(node, prompt)).toBe(true);
+  expect(matchesRenderedCode(node, `${prompt}python`)).toBe(false);
+  expect(matchesRenderedCode(node, prompt.replace('`a`', 'a'))).toBe(false);
+});
+
+test('언어명이 코드 시작 부분과 겹쳐도 본문을 유지한다', () => {
+  const prompt = '```c\nchar x;\n```';
+  expect(matchesRenderedCode(answer('<pre>char x;</pre>'), prompt)).toBe(true);
+  expect(matchesRenderedCode(answer('C<pre>char x;</pre>'), prompt)).toBe(true);
 });

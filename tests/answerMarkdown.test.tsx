@@ -108,7 +108,7 @@ test('사용자 질문과 이전 기록의 문법은 그대로 두고 새 답변
   const rows: Room['rows'] = [
     { name: '나', text: '**내 질문**' },
     { name: '@Claude', text: '**예전 답변**' },
-    { member: 'B', name: '@Gemini', text: '제목\n내용', markdown: '## 제목\n\n> 내용' },
+    { member: 'B', name: '@Gemini', text: '## 제목\n\n> 내용', markdown: true },
     { member: 'A', name: '@ChatGPT', text: '- **항목**', markdown: true },
   ];
   const { container, getByRole } = render(

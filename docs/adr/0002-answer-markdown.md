@@ -1,5 +1,7 @@
 # AI에 전달하는 원문과 화면에 표시하는 Markdown 분리
 
+[ADR 0003](0003-single-answer-body.md)에서 화면과 전달 본문을 분리한 결정을 변경했다.
+
 2026-12-28에 [이슈 #38](https://github.com/yuncic/mojong/issues/38)에서 결정했다. 재현 조건과 Chrome 검증 결과는 [작업 기록](https://app.notion.com/p/AI-Markdown-38-4445e2b44093803f8039e7cd77ab023f)에 남겼다.
 
 ## 문제와 대안

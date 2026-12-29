@@ -49,3 +49,21 @@ test('10만 자 답변의 마지막 글자까지 세션 복구와 공유에 유�
   expect(saved?.lastAnswer).toBe(lastAnswer);
   expect(saved?.rows[0]?.text).toBe(lastAnswer);
 });
+
+test('기존 서식 문자열만 버리고 이전 공유 본문과 새 Markdown 기록을 함께 복원한다', async () => {
+  const old = { name: 'ChatGPT', text: '기존' };
+  const current = { name: 'Claude', text: '**현재**', markdown: true };
+  await fakeBrowser.storage.session.set({
+    'chat.history': {
+      rows: [{ ...old, markdown: '**기존**' }, current],
+      latest: { member: 'C', id: crypto.randomUUID() },
+      lastAnswer: current.text,
+      busy: false,
+      notice: '완료',
+      pending: [],
+    },
+  });
+  const history = await readHistory();
+  expect(history?.rows).toEqual([old, current]);
+  expect(history?.lastAnswer).toBe(current.text);
+});
