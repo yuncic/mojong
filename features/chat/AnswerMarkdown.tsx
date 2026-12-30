@@ -2,6 +2,7 @@ import type { Root } from 'mdast';
 import Markdown, { type Components, type Options } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { visit } from 'unist-util-visit';
+import { CodeBlock } from './CodeBlock';
 import styles from './AnswerMarkdown.module.css';
 
 // GFM은 머리글보다 오른쪽에 있는 셀을 버린다. 열 수가 맞지 않으면 표 원문을 보여준다.
@@ -23,6 +24,23 @@ function preserveExtraCells() {
 const plugins: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }], preserveExtraCells];
 
 const components: Components = {
+  pre({ node, children }) {
+    const block = node?.children[0];
+    if (block?.type !== 'element' || block.tagName !== 'code') return <pre>{children}</pre>;
+    const text = block.children[0];
+    if (text && (text.type !== 'text' || block.children.length > 1)) return <pre>{children}</pre>;
+    const classes = block.properties.className;
+    const language = Array.isArray(classes)
+      ? classes.find((value) => String(value).startsWith('language-'))
+      : undefined;
+    // Markdown 렌더러가 코드 끝에 붙인 줄바꿈 하나만 제외한다.
+    return (
+      <CodeBlock
+        language={String(language ?? '').slice('language-'.length)}
+        code={text?.value.replace(/\n$/, '') ?? ''}
+      />
+    );
+  },
   a({ href, children }) {
     if (!href || !/^https?:\/\//i.test(href) || !URL.canParse(href)) return <>{children}</>;
     return (

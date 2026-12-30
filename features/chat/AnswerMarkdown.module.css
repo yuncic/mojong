@@ -56,14 +56,6 @@
   padding: 0.1em 0.3em;
 }
 
-.answer pre {
-  overflow-x: auto;
-  background: var(--ink);
-  color: white;
-  padding: 0.85em 1em;
-  border-radius: 10px;
-}
-
 .tableScroll {
   overflow-x: auto;
   border: 1px solid var(--border);

@@ -171,3 +171,15 @@ test('언어명이 코드 시작 부분과 겹쳐도 본문을 유지한다', ()
   expect(matchesRenderedCode(answer('<pre>char x;</pre>'), prompt)).toBe(true);
   expect(matchesRenderedCode(answer('C<pre>char x;</pre>'), prompt)).toBe(true);
 });
+
+test('ChatGPT 편집기와 일반 코드의 언어명, 빈 줄, 들여쓰기를 보존한다', () => {
+  const response = answer(
+    '<div><div><svg></svg><div>Python</div><button>복사</button></div><div><div class="cm-announced"></div><div class="chatgpt-code-scrollport"><div class="cm-content"><div class="cm-line">def f():</div><div class="cm-line"><br></div><div class="cm-line">    return 2</div></div></div></div></div>' +
+      '<div><div><div>TypeScript</div></div><div class="chatgpt-code-scrollport"><pre><code>const x = 2;</code></pre></div></div><p>끝</p>',
+  );
+  Object.defineProperty(response, 'innerText', { value: 'Python TypeScript 끝' });
+  const markdown = chatgpt.readResponse(response)?.markdown;
+  expect(markdown).toContain('```Python\ndef f():\n\n    return 2\n```');
+  expect(markdown).toContain('```TypeScript\nconst x = 2;\n```');
+  expect(markdown).toMatch(/끝$/);
+});

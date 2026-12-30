@@ -1,3 +1,4 @@
+import { chatgptCodeBlocks } from './chatgptCode';
 import type { Site } from './dom';
 import { readMarkdownResponse } from './markdownResponse';
 
@@ -11,7 +12,10 @@ function readResponse(response: HTMLElement) {
   const text = answer.innerText.trim();
   if (!text) return;
   // 알 수 없는 위젯이 있으면 innerText를 Markdown으로 다시 해석하지 않는다.
-  return { text, markdown: readMarkdownResponse(answer)?.markdown ?? '' };
+  return {
+    text,
+    markdown: readMarkdownResponse(answer, undefined, chatgptCodeBlocks(answer))?.markdown ?? '',
+  };
 }
 
 function hasAnswerCopy(response: HTMLElement, requireLayout: boolean) {
