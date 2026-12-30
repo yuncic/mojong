@@ -1,13 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { chapters } from './story';
+import { stops } from './story';
 
 gsap.registerPlugin(ScrollTrigger);
-export const duration = 10;
+export const duration = 14.3;
 
 function preserveStoryPosition(track: HTMLElement, stage: HTMLElement) {
-  const measureTravel = () => track.offsetHeight - stage.offsetHeight;
+  const measureTravel = () =>
+    track.getBoundingClientRect().height - stage.getBoundingClientRect().height;
   let travel = measureTravel();
   let position = window.scrollY;
 
@@ -23,7 +24,12 @@ function preserveStoryPosition(track: HTMLElement, stage: HTMLElement) {
     travel = nextTravel;
     // The story starts at scrollY 0. Leave the FAQ and footer to browser anchoring.
     if (previousTravel > 0 && position > 0 && position <= previousTravel) {
-      window.scrollTo({ top: (position / previousTravel) * travel, behavior: 'instant' });
+      // Avoid multiplying the browser's pixel rounding when rotating from landscape.
+      const anchor = stops.find(
+        ({ at }) => Math.abs(position - (previousTravel * at) / duration) <= 1,
+      );
+      const fraction = anchor ? anchor.at / duration : position / previousTravel;
+      window.scrollTo({ top: fraction * travel, behavior: 'instant' });
     }
     position = window.scrollY;
     ScrollTrigger.refresh();
@@ -66,7 +72,7 @@ export function useScrollStory() {
               setTime(clock.time);
               return;
             }
-            const nearest = chapters.reduce((best, chapter) =>
+            const nearest = stops.reduce((best, chapter) =>
               Math.abs(chapter.at - clock.time) < Math.abs(best.at - clock.time) ? chapter : best,
             );
             setTime(nearest.at);
@@ -74,6 +80,12 @@ export function useScrollStory() {
         });
       },
     );
+    // React가 장면을 만든 뒤 처음 방문한 링크의 위치를 맞춘다.
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (target && window.scrollY === 0) {
+      target.scrollIntoView({ behavior: 'instant' });
+    }
+
     return () => {
       stopTracking();
       media.revert();

@@ -1,5 +1,5 @@
 import { friends } from './Vegetable';
-import { ease, question } from './story';
+import { ease, question, fileName } from './story';
 import logo from '../public/icons/128.png';
 import s from './Story.module.css';
 
@@ -36,6 +36,12 @@ export function BrowserScene({ time }: { time: number }) {
           style={{ transform: `scale(${1 + Math.sin(open * Math.PI) * 0.7})` }}
         />
       </div>
+      {time >= 1.32 && (
+        <div className={s.repeat} style={{ opacity: paste }}>
+          <b>PDF</b>
+          {fileName}
+        </div>
+      )}
       <div className={s.input}>
         <span
           style={{
@@ -58,7 +64,7 @@ export function BrowserScene({ time }: { time: number }) {
           transform: `translate(${transfer * 10}%,${-lift * 210}%) rotate(${transfer * 4}deg)`,
         }}
       >
-        {question}
+        {time < 1.32 ? question : fileName}
       </div>
       <svg
         className={s.cursor}
