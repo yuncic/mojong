@@ -1,12 +1,14 @@
+import { Conversation } from './Conversation';
 import { Scenery } from './Scenery';
 import { BrowserScene } from './BrowserScene';
-import { chapters, ease, messages, progress, question } from './story';
+import { chapters, ease, currentTurn, stops, progress } from './story';
 import { duration, useScrollStory } from './useScrollStory';
 import { friends, Vegetable } from './Vegetable';
 import s from './Story.module.css';
 
 function Garden({ time }: { time: number }) {
-  const wide = time < 1 || time > 9.15;
+  const speaker = time < 12.05 ? currentTurn(time)?.speaker : undefined;
+  const wide = time < 1 || time > 13.65;
   return (
     <div className={s.garden} aria-hidden="true">
       <Scenery />
@@ -16,9 +18,7 @@ function Garden({ time }: { time: number }) {
           const drop = progress(time, start, start + 0.19);
           const growth = time < 1 ? 1 : progress(time, start + 0.17, start + 0.43);
           const bounce = 1 + 2.8 * Math.pow(growth - 1, 3) + 1.8 * Math.pow(growth - 1, 2);
-          const speaking = messages.some(
-            (line) => line.speaker === name && time >= line.at && time < line.at + 0.26,
-          );
+          const speaking = speaker === name;
           return (
             <div key={name} className={s.plant} data-speaking={speaking}>
               <b>{name}</b>
@@ -50,81 +50,6 @@ function Garden({ time }: { time: number }) {
   );
 }
 
-function Conversation({ time }: { time: number }) {
-  const typing = progress(time, 5.03, 5.29);
-  const mentions = Math.floor(progress(time, 4.54, 5.01) * 3);
-  return (
-    <div className={s.conversation} role="region" aria-label="예시 대화">
-      <div className={s.thread}>
-        {time < 4.58 && (
-          <strong className={s.empty}>
-            {time < 4.2 ? '누구와 이야기할까요?' : '모두 모였어요!'}
-          </strong>
-        )}
-        {time >= 4.58 && time < 5.35 && (
-          <div
-            className={s.options}
-            style={{ opacity: ease(time, 4.58, 4.78) * (1 - ease(time, 5.26, 5.35)) }}
-          >
-            {friends.map((name, i) => (
-              <div key={name} data-selected={i < mentions}>
-                <Vegetable name={name} />
-                {name}
-                <span>{i < mentions ? '✓' : ''}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        {messages.map(({ speaker, text, at }) => {
-          const reveal = ease(time, at - 0.15, at);
-          if (!reveal) return null;
-          return (
-            <div
-              className={s.row}
-              key={text}
-              style={{ gridTemplateRows: `${reveal}fr`, opacity: reveal }}
-            >
-              <div>
-                <div className={s.message} data-mine={speaker === '나'}>
-                  {speaker !== '나' && (
-                    <>
-                      <Vegetable name={speaker} />
-                      <strong>{speaker}</strong>
-                    </>
-                  )}
-                  <span>{text}</span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <div className={s.composer}>
-        <div>
-          {time >= 4.57 && time < 5.35 ? (
-            <>
-              <strong>
-                {mentions === 0
-                  ? '@'
-                  : friends
-                      .slice(0, mentions)
-                      .map((name) => `@${name}`)
-                      .join(' ')}
-              </strong>{' '}
-              {question.slice(0, Math.ceil(typing * question.length))}
-            </>
-          ) : time >= 6.69 && time < 6.9 ? (
-            '잠깐, 비가 온대! 실내에서 만 원씩만 쓰자.'
-          ) : (
-            '전체에게 보내기 또는 @로 선택'
-          )}
-        </div>
-        <b>↑</b>
-      </div>
-    </div>
-  );
-}
-
 function Caption({ time }: { time: number }) {
   const current = chapters.find(
     (chapter) => 'title' in chapter && time >= chapter.start && time < chapter.end,
@@ -142,13 +67,13 @@ export function ScrollStory({ storeUrl }: { storeUrl: string }) {
   const { time, track, stage } = useScrollStory();
   const intro = 1 - ease(time, 0.02, 0.68);
   const panel = ease(time, 2.55, 3.14);
-  const finish = ease(time, 8.65, 9.55);
+  const finish = ease(time, 13.4, 14.1);
   const active = chapters.reduce((best, item) =>
     Math.abs(item.at - time) < Math.abs(best.at - time) ? item : best,
   );
   return (
     <section ref={track} className={s.track} aria-label="모종 사용 방법">
-      {chapters.map((item) => (
+      {stops.map((item) => (
         <span
           key={item.id}
           className={s.anchor}
@@ -172,12 +97,12 @@ export function ScrollStory({ storeUrl }: { storeUrl: string }) {
         >
           <div
             style={{
-              height: `${time < 1 ? 100 : 26 + 54 * (1 - ease(time, 4.24, 4.99)) + 74 * finish}%`,
+              height: `${time < 1 ? 100 : 23 + 57 * (1 - ease(time, 4.24, 4.99)) + 77 * finish}%`,
             }}
           >
             <Garden time={time} />
           </div>
-          <Conversation time={time} />
+          {time >= 1 && finish < 1 && <Conversation time={time} />}
         </div>
         <Caption time={time} />
         <div
@@ -192,7 +117,7 @@ export function ScrollStory({ storeUrl }: { storeUrl: string }) {
             내가 쓰는 AI를 <em>한자리에</em>
           </h1>
           <p>
-            ChatGPT, Gemini, Claude와 <span>함께하는 그룹 채팅</span>
+            ChatGPT, Gemini, Claude의 답변을 <span>한곳에서 비교하고 토론해요.</span>
           </p>
         </div>
         <a

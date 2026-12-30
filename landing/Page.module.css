@@ -153,7 +153,7 @@ footer p {
 footer .chrome {
   margin: auto;
 }
-@media (max-width: 760px) {
+@media (max-width: 1050px) {
   header {
     padding: 0 5%;
   }
